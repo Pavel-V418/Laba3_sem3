@@ -1,0 +1,4 @@
+D:/Projects_Labs/CLionProjects/Laba3-sem3/cmake-build-release/CMakeFiles/Laba3_sem3.dir
+D:/Projects_Labs/CLionProjects/Laba3-sem3/cmake-build-release/CMakeFiles/Laba3_campus_gui.dir
+D:/Projects_Labs/CLionProjects/Laba3-sem3/cmake-build-release/CMakeFiles/edit_cache.dir
+D:/Projects_Labs/CLionProjects/Laba3-sem3/cmake-build-release/CMakeFiles/rebuild_cache.dir
