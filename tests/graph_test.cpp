@@ -356,3 +356,13 @@ TEST(Graph, BaseIsAbstractAndKindComesFromType) {
     EXPECT_EQ(as_directed.incoming(0).get_value().get_length(), 0);
     EXPECT_EQ(as_undirected.incoming(0).get_value().get(0).to, 0);
 }
+
+TEST(Graph, VerticesGivesReadOnlyAccessInStorageOrder) {
+    UndirectedGraph<int> graph(3);
+    ASSERT_TRUE(graph.remove_vertex(1));
+    const auto& vertices = graph.vertices();
+    ASSERT_EQ(vertices.get_size(), graph.vertex_count());
+    EXPECT_EQ(vertices.get(0).id, 0);
+    EXPECT_EQ(vertices.get(1).id, 2);
+    EXPECT_EQ(&vertices.get(1), &graph.vertex_at(1));
+}
