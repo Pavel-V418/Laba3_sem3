@@ -45,17 +45,20 @@ struct AddEdgeResult {
     EdgeId id = 0;
 };
 
-namespace graph_detail {
+namespace graph_detail { // данная фу-я используется не только в графе, но и в ShortestPaths, GraphColoring => вызов напрямую для всех них
 
-// Записи упорядочены по идентификаторам. При последовательной нумерации позицию записи можно вычислить напрямую.
-template<class IdAt>
+// Поиск позиции элемента по его ID в отсортированном массиве
+// size - кол-во эл-ов в массиве по которому мы сейчас ищем (при поиске вершины/ребра - vertex_count()/edge_count())
+// id - искомого объекта
+template<class IdAt> // функция чтения id позиции, которую мы подставляем в поиск (зависит от того, что мы ищем)
 int find_id_index(int size, int id, IdAt id_at) {
     if (size == 0 || id < id_at(0))
-        return -1;
+        return -1; // т.к. id идут по возрастанию
     const int offset = id - id_at(0);
     if (offset < size && id_at(offset) == id)
         return offset;
 
+    // бинарный поиск (O(logN))
     int left = 0;
     int right = size;
     while (left < right) {
@@ -85,6 +88,8 @@ public:
             vertices_.get(index).id = index;
     }
 
+    ~Graph() = default;
+
     Graph(const Graph&) = default; // Контейнеры самостоятельно копируют своё содержимое.
 
     Graph& operator=(const Graph& other) {
@@ -106,7 +111,8 @@ public:
         return find_vertex(id) != -1;
     }
 
-    const Vertex<T>& vertex(VertexId id) const { // вершина по id
+    // вершина по id
+    const Vertex<T>& vertex(VertexId id) const {
         return vertex_at(require_vertex_index(id));
     }
 
@@ -120,46 +126,41 @@ public:
         return index < 0 ? Option<int>{} : Option<int>{index};
     }
 
-    Option<Edge<Weight>> edge(EdgeId id) const {
-        const int index = find_edge(id);
-        return index < 0 ? Option<Edge<Weight>>{} : Option<Edge<Weight>>{edges_.get(index)};
-    }
-
     void set_vertex_data(VertexId id, const T& data) {
         vertices_.get(require_vertex_index(id)).data = data;
     }
 
     VertexId add_vertex(const T& data = T{}) {
-        if (next_vertex_id_ == std::numeric_limits<VertexId>::max())
+        if (next_vertex_id_ == std::numeric_limits<VertexId>::max()) // проверка на переполнение (критичная ситуация)
             throw std::length_error("Too many graph vertices");
 
-        const int index = vertex_count();
+        const int index = vertex_count(); // позиция новой вершины
         const T stored_data(data);
         vertices_.resize(index + 1);
         try {
-            vertices_.get(index).data = stored_data;
+            vertices_.get(index).data = stored_data; // записываем данные в новую вершину (здесь могут быть исключения)
         } catch (...) {
             vertices_.resize(index);
             throw;
         }
         const VertexId id = next_vertex_id_++;
-        vertices_.get(index).id = id;
+        vertices_.get(index).id = id; // запись id в вершину
         return id;
     }
 
-    // Удаляем вершину и все её рёбра. Идентификаторы оставшихся вершин и рёбер сохраняются.
+    // Удаляем вершину и все её рёбра
     bool remove_vertex(VertexId id) {
         const int removed_index = find_vertex(id);
         if (removed_index == -1)
             return false;
 
         Graph remaining(vertex_count() - 1, kind_);
-        int next = 0;
+        int next = 0; // куда записывать сл вершину
         for (int index = 0; index < vertex_count(); ++index) {
             if (index == removed_index)
                 continue;
-            const auto& original = vertex_at(index);
-            auto& survivor = remaining.vertices_.get(next++);
+            const auto& original = vertex_at(index); // откуда читаем
+            auto& survivor = remaining.vertices_.get(next++); // куда записываем
             survivor.id = original.id;
             survivor.data = original.data;
         }
@@ -178,6 +179,7 @@ public:
         replace_contents(empty);
     }
 
+    // Возврат посл-ти рёбер, по которым можно выйти из данной вершины
     MutableArraySequence<Edge<Weight>> outgoing(VertexId id) const {
         return outgoing_at(require_vertex_index(id));
     }
@@ -188,18 +190,24 @@ public:
         return matches;
     }
 
+    // обходит рёбра, по которым можно выйти из вершины на позиции index, и для каждого вызывает переданную функцию visit
     // При обходе неориентированного графа текущая вершина считается началом ребра.
     template<class Visit>
     void for_each_outgoing_at(int index, Visit visit) const {
-        const auto& source = vertex_at(index);
-        const auto& incident = source.incident_edges;
+        const auto& source = vertex_at(index); // выбранная вершина
+        const auto& incident = source.incident_edges; // её инц рёбра
         for (int position = 0; position < incident.get_length(); ++position) {
-            const auto& record = edge_record(incident.get(position));
-            if (record.from == source.id)
+            const auto& record = edge_record(incident.get(position)); // находим запись ребра в массиве рёбер
+            if (record.from == source.id) // верш вых
                 visit(record);
             else if (kind_ == GraphKind::Undirected)
-                visit(Edge<Weight>{record.id, record.to, record.from, record.weight});
+                visit(Edge<Weight>{record.id, record.to, record.from, record.weight}); // to и from поменяли местами
         }
+    }
+
+    Option<Edge<Weight>> edge(EdgeId id) const {
+        const int index = find_edge(id);
+        return index < 0 ? Option<Edge<Weight>>{} : Option<Edge<Weight>>{edges_.get(index)};
     }
 
     // Кратные рёбра сохраняются. Петля записывается в список рёбер вершины один раз.
@@ -210,7 +218,7 @@ public:
             return {EdgeEditStatus::VertexNotFound};
         if (!valid_weight(weight))
             return {EdgeEditStatus::InvalidWeight};
-        if (edge_count() == std::numeric_limits<int>::max()
+        if (edge_count() == std::numeric_limits<int>::max() // проверка на переполнение
             || next_edge_id_ == std::numeric_limits<EdgeId>::max())
             throw std::length_error("Too many graph edges");
 
@@ -223,9 +231,9 @@ public:
         if (index == -1)
             return false;
         const auto record = edges_.get(index);
-        auto& from = vertices_.get(require_vertex_index(record.from)).incident_edges;
+        auto& from = vertices_.get(require_vertex_index(record.from)).incident_edges; // ссылка на список инц рёбер
         from.remove_at(find_incident_edge(from, id));
-        if (record.from != record.to) {
+        if (record.from != record.to) { // не петля
             auto& to = vertices_.get(require_vertex_index(record.to)).incident_edges;
             to.remove_at(find_incident_edge(to, id));
         }
@@ -245,7 +253,6 @@ public:
         return EdgeEditStatus::Success;
     }
 
-    // Каждое ребро записано один раз. Записи расположены в порядке добавления.
     const DynamicArray<Edge<Weight>>& edges() const { return edges_; }
 
     bool has_edge(VertexId from, VertexId to) const {
@@ -263,36 +270,38 @@ public:
         return false;
     }
 
+    // все рёбра между from и to вершинами
     MutableArraySequence<Edge<Weight>> edges_between(VertexId from, VertexId to) const {
         const int from_index = require_vertex_index(from);
-        require_vertex_index(to);
+        require_vertex_index(to); // проверка на существование to (обязана существовать, поэтому исключение )
         MutableArraySequence<Edge<Weight>> matches;
-        for_each_outgoing_at(from_index, [&](const Edge<Weight>& edge) {
+        for_each_outgoing_at(from_index, [&](const Edge<Weight>& edge) { // перебираются все рёбра, по которым можно выйти из нач.верш
             if (edge.to == to)
                 matches.append(edge);
         });
         return matches;
     }
 
+    // все рёбра, по которым можно попасть в вершину id за один шаг
     MutableArraySequence<Edge<Weight>> incoming(VertexId id) const {
         const auto& incident = vertex(id).incident_edges;
-        MutableArraySequence<Edge<Weight>> matches;
+        MutableArraySequence<Edge<Weight>> matches; // сюда пишем подходящие рёбра
         for (int index = 0; index < incident.get_length(); ++index) {
             const auto& record = edge_record(incident.get(index));
-            if (record.to == id)
+            if (record.to == id) // ребро направлено в id
                 matches.append(record);
-            else if (kind_ == GraphKind::Undirected)
+            else if (kind_ == GraphKind::Undirected) // значит ребро в from => проверка на неорграф
                 matches.append({record.id, record.to, id, record.weight});
         }
         return matches;
     }
-
-    std::int64_t degree(VertexId id) const {
+    // т.к. дуги дают +2, то даже если переполнения в рёбрах нет, дуги могу его сделать => long long
+    long long degree(VertexId id) const {
         if (kind_ != GraphKind::Undirected)
             throw std::logic_error("Degree requires an undirected graph");
 
-        const int position = require_vertex_index(id);
-        std::int64_t result = 0;
+        const int position = require_vertex_index(id); // позиция вершины id в массиве
+        long long result = 0;
         for_each_outgoing_at(position, [&](const Edge<Weight>& edge) {
             result += edge.to == id ? 2 : 1;
         });
@@ -318,10 +327,10 @@ public:
     }
 
 private:
-    int require_vertex_index(VertexId id) const {
+    int require_vertex_index(VertexId id) const { // тек позиция вершины по её id (код рачитывает на существование вершины)
         const int index = find_vertex(id);
         if (index == -1)
-            throw std::out_of_range("Vertex ID is outside the graph");
+            throw std::out_of_range("Vertex ID is outside the graph"); // Нарушено правило графа: оба конца каждого ребра должны существовать
         return index;
     }
 
@@ -337,19 +346,19 @@ private:
     }
 
     static bool valid_weight(Weight weight) {
-        if constexpr (std::is_floating_point_v<Weight>)
+        if constexpr (std::is_floating_point_v<Weight>) // проверка на тип double
             return std::isfinite(weight) && weight >= Weight{};
         return weight >= Weight{};
     }
 
     void append_edge(const Edge<Weight>& record, int from_index, int to_index) {
-        const int index = edge_count();
+        const int index = edge_count(); // позиция под вершину (конец массива)
         edges_.resize(index + 1);
         try {
-            auto& from = vertices_.get(from_index).incident_edges;
-            from.append(record.id);
+            auto& from = vertices_.get(from_index).incident_edges;//(получаем вершину по позиции -> список инц рёбер)
+            from.append(record.id); // добавляем ребро в список инцедентных рёбер
             try {
-                if (from_index != to_index)
+                if (from_index != to_index) // не петля
                     vertices_.get(to_index).incident_edges.append(record.id);
             } catch (...) {
                 from.remove_at(from.get_length() - 1);
@@ -362,10 +371,9 @@ private:
         edges_.set(record, index);
     }
 
-    // Идентификаторы растут при добавлении рёбер. Упорядоченный массив позволяет искать их двоичным поиском.
     int find_edge(EdgeId id) const {
         return graph_detail::find_id_index(edge_count(), id, [this](int index) {
-            return edges_.get(index).id;
+            return edges_.get(index).id; // по этой лямбде возвращается id ребра
         });
     }
 
@@ -376,11 +384,11 @@ private:
         return index;
     }
 
-    const Edge<Weight>& edge_record(EdgeId id) const {
+    const Edge<Weight>& edge_record(EdgeId id) const { // находит ребро по индексу в общем массиве рёбер графа и возвр коснт ссылку на него
         return edges_.get(require_edge(id));
     }
 
-    static int find_incident_edge(const MutableArraySequence<EdgeId>& incident, EdgeId id) {
+    static int find_incident_edge(const MutableArraySequence<EdgeId>& incident, EdgeId id) { // нкжно ли исключение
         for (int index = 0; index < incident.get_length(); ++index) {
             if (incident.get(index) == id)
                 return index;
