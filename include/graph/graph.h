@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <type_traits>
 
@@ -81,14 +82,13 @@ class Graph {
     static_assert(std::is_arithmetic_v<Weight> && !std::is_same_v<Weight, bool>,
                   "Graph weights must be integers or floating-point numbers");
 
-public:
+protected:
     Graph(int vertex_count, GraphKind kind)
         : vertices_(vertex_count), kind_(kind), next_vertex_id_(vertex_count) {
         for (int index = 0; index < vertex_count; ++index)
             vertices_.get(index).id = index;
     }
 
-    ~Graph() = default;
 
     Graph(const Graph&) = default; // Контейнеры самостоятельно копируют своё содержимое.
 
@@ -96,12 +96,14 @@ public:
         if (this != &other) {
             Graph copy(other);
             replace_contents(copy);
-            kind_ = copy.kind_;
             next_vertex_id_ = copy.next_vertex_id_;
             next_edge_id_ = copy.next_edge_id_;
         }
         return *this;
     }
+
+public:
+    virtual ~Graph() = default;
 
     int vertex_count() const { return vertices_.get_size(); }
     int edge_count() const { return edges_.get_size(); }
@@ -295,37 +297,6 @@ public:
         }
         return matches;
     }
-    // т.к. дуги дают +2, то даже если переполнения в рёбрах нет, дуги могу его сделать => long long
-    long long degree(VertexId id) const {
-        if (kind_ != GraphKind::Undirected)
-            throw std::logic_error("Degree requires an undirected graph");
-
-        const int position = require_vertex_index(id); // позиция вершины id в массиве
-        long long result = 0;
-        for_each_outgoing_at(position, [&](const Edge<Weight>& edge) {
-            result += edge.to == id ? 2 : 1;
-        });
-        return result;
-    }
-
-    int in_degree(VertexId id) const {
-        require_directed();
-        const auto& incident = vertex(id).incident_edges;
-        int result = 0;
-        for (int index = 0; index < incident.get_length(); ++index) {
-            if (edge_record(incident.get(index)).to == id)
-                ++result;
-        }
-        return result;
-    }
-
-    int out_degree(VertexId id) const {
-        require_directed();
-        int result = 0;
-        for_each_outgoing_at(require_vertex_index(id), [&](const Edge<Weight>&) { ++result; });
-        return result;
-    }
-
 private:
     int require_vertex_index(VertexId id) const { // тек позиция вершины по её id (код рачитывает на существование вершины)
         const int index = find_vertex(id);
@@ -338,11 +309,6 @@ private:
         return graph_detail::find_id_index(vertex_count(), id, [this](int index) {
             return vertex_at(index).id;
         });
-    }
-
-    void require_directed() const {
-        if (kind_ != GraphKind::Directed)
-            throw std::logic_error("In-degree and out-degree require a directed graph");
     }
 
     static bool valid_weight(Weight weight) {
@@ -377,18 +343,20 @@ private:
         });
     }
 
-    int require_edge(EdgeId id) const {
+    int require_edge(EdgeId id) const { // позиция ребра в массиве рёбер
         const int index = find_edge(id);
         if (index == -1)
-            throw std::out_of_range("Edge ID is outside the graph");
+            throw std::out_of_range("Edge ID is outside the graph"); // граф хранит ссылку на отсутствующую запись => критично
         return index;
     }
 
+protected:
     const Edge<Weight>& edge_record(EdgeId id) const { // находит ребро по индексу в общем массиве рёбер графа и возвр коснт ссылку на него
         return edges_.get(require_edge(id));
     }
 
-    static int find_incident_edge(const MutableArraySequence<EdgeId>& incident, EdgeId id) { // нкжно ли исключение
+private:
+    static int find_incident_edge(const MutableArraySequence<EdgeId>& incident, EdgeId id) {
         for (int index = 0; index < incident.get_length(); ++index) {
             if (incident.get(index) == id)
                 return index;
@@ -403,7 +371,60 @@ private:
 
     DynamicArray<Vertex<T>> vertices_;
     DynamicArray<Edge<Weight>> edges_{0};
-    GraphKind kind_; // Тип графа.
+    const GraphKind kind_; // Тип графа.
     VertexId next_vertex_id_;
     EdgeId next_edge_id_ = 1;
 };
+
+template<class Weight, class T = int>
+class DirectedGraph final : public Graph<Weight, T> {
+public:
+    explicit DirectedGraph(int count) : Graph<Weight, T>(count, GraphKind::Directed) {}
+
+    Option<int> in_degree(VertexId id) const {
+        const auto position = this->vertex_index(id);
+        if (!position.has_value())
+            return {};
+        const auto& incident = this->vertex_at(position.get_value()).incident_edges;
+        int result = 0;
+        for (int index = 0; index < incident.get_length(); ++index) {
+            if (this->edge_record(incident.get(index)).to == id)
+                ++result;
+        }
+        return result;
+    }
+
+    Option<int> out_degree(VertexId id) const {
+        const auto position = this->vertex_index(id);
+        if (!position.has_value())
+            return {};
+        int result = 0;
+        this->for_each_outgoing_at(position.get_value(), [&](const Edge<Weight>&) { ++result; });
+        return result;
+    }
+};
+
+template<class Weight, class T = int>
+class UndirectedGraph final : public Graph<Weight, T> {
+public:
+    explicit UndirectedGraph(int count) : Graph<Weight, T>(count, GraphKind::Undirected) {}
+
+    // т.к. дуги дают +2, то даже если переполнения в рёбрах нет, дуги могу его сделать => long long
+    Option<long long> degree(VertexId id) const {
+        const auto position = this->vertex_index(id);
+        if (!position.has_value())
+            return {};
+        long long result = 0;
+        this->for_each_outgoing_at(position.get_value(), [&](const Edge<Weight>& edge) {
+            result += edge.to == id ? 2 : 1;
+        });
+        return result;
+    }
+};
+
+template<class Weight, class T = int>
+std::unique_ptr<Graph<Weight, T>> make_graph(int count, GraphKind kind) {
+    if (kind == GraphKind::Directed)
+        return std::make_unique<DirectedGraph<Weight, T>>(count);
+    return std::make_unique<UndirectedGraph<Weight, T>>(count);
+}

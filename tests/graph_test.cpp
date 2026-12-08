@@ -6,7 +6,7 @@
 #include "graph/graph.h"
 
 TEST(Graph, DirectedEdgesHaveOneDirectionAndCanHaveZeroWeight) {
-    Graph<int> graph(3, GraphKind::Directed);
+    DirectedGraph<int> graph(3);
     const EdgeId edge = graph.add_edge(0, 1, 0).id;
     EXPECT_EQ(graph.vertex_count(), 3);
     EXPECT_EQ(graph.edge_count(), 1);
@@ -24,7 +24,7 @@ TEST(Graph, DirectedEdgesHaveOneDirectionAndCanHaveZeroWeight) {
 }
 
 TEST(Graph, UndirectedEdgesAreSymmetricAndCountedOnce) {
-    Graph<double> graph(2, GraphKind::Undirected);
+    UndirectedGraph<double> graph(2);
     const EdgeId id = graph.add_edge(0, 1, 2.5).id;
     const auto forward = graph.outgoing(0);
     const auto reverse = graph.outgoing(1);
@@ -43,7 +43,7 @@ TEST(Graph, UndirectedEdgesAreSymmetricAndCountedOnce) {
 }
 
 TEST(Graph, KeepsParallelEdgesAndStoresLoopOnce) {
-    Graph<int> graph(2, GraphKind::Undirected);
+    UndirectedGraph<int> graph(2);
     graph.add_edge(0, 1, 3);
     graph.add_edge(0, 1, 5);
     graph.add_edge(0, 0, 7);
@@ -55,7 +55,7 @@ TEST(Graph, KeepsParallelEdgesAndStoresLoopOnce) {
 }
 
 TEST(Graph, ChecksVerticesAndWeightsBeforeMutation) {
-    Graph<double> graph(2, GraphKind::Undirected);
+    UndirectedGraph<double> graph(2);
     EXPECT_EQ(graph.add_edge(0, 2, 1).status, EdgeEditStatus::VertexNotFound);
     EXPECT_EQ(graph.add_edge(-1, 0, 1).status, EdgeEditStatus::VertexNotFound);
     EXPECT_EQ(graph.add_edge(0, 1, -1).status, EdgeEditStatus::InvalidWeight);
@@ -67,7 +67,7 @@ TEST(Graph, ChecksVerticesAndWeightsBeforeMutation) {
 }
 
 TEST(Graph, ReportsFailedEditsWithoutChangingIdsOrIncidentEdges) {
-    Graph<double> graph(3, GraphKind::Undirected);
+    UndirectedGraph<double> graph(3);
     ASSERT_TRUE(graph.remove_vertex(1));
     EXPECT_FALSE(graph.vertex_index(1).has_value());
     ASSERT_TRUE(graph.vertex_index(0).has_value());
@@ -95,15 +95,15 @@ TEST(Graph, ReportsFailedEditsWithoutChangingIdsOrIncidentEdges) {
 }
 
 TEST(Graph, AllowsEmptyGraphAndRejectsNegativeSize) {
-    Graph<int> graph(0, GraphKind::Directed);
+    DirectedGraph<int> graph(0);
     EXPECT_EQ(graph.vertex_count(), 0);
     EXPECT_EQ(graph.edge_count(), 0);
     EXPECT_THROW(graph.outgoing(0), std::out_of_range);
-    EXPECT_THROW((Graph<int>{-1, GraphKind::Directed}), std::invalid_argument);
+    EXPECT_THROW((DirectedGraph<int>{-1}), std::invalid_argument);
 }
 
 TEST(Graph, EditsEqualParallelEdgesIndividuallyInAnUndirectedGraph) {
-    Graph<double> graph(2, GraphKind::Undirected);
+    UndirectedGraph<double> graph(2);
     const int first = graph.add_edge(0, 1, 2.5).id;
     const int second = graph.add_edge(1, 0, 2.5).id;
     const int loop = graph.add_edge(1, 1, 4).id;
@@ -123,8 +123,8 @@ TEST(Graph, EditsEqualParallelEdgesIndividuallyInAnUndirectedGraph) {
     EXPECT_DOUBLE_EQ(forward.get(1).weight, 0.5);
     EXPECT_DOUBLE_EQ(reverse.get(1).weight, 0.5);
     EXPECT_DOUBLE_EQ(graph.edge(second).get_value().weight, 0.5);
-    EXPECT_EQ(graph.degree(0), 2);
-    EXPECT_EQ(graph.degree(1), 4);
+    EXPECT_EQ(graph.degree(0).get_value(), 2);
+    EXPECT_EQ(graph.degree(1).get_value(), 4);
 
     EXPECT_TRUE(graph.remove_edge(first));
     EXPECT_FALSE(graph.remove_edge(first));
@@ -138,16 +138,16 @@ TEST(Graph, EditsEqualParallelEdgesIndividuallyInAnUndirectedGraph) {
     ASSERT_EQ(graph.outgoing(1).get_length(), 2);
     EXPECT_EQ(graph.outgoing(0).get(0).id, second);
     EXPECT_EQ(graph.outgoing(1).get(0).id, second);
-    EXPECT_EQ(graph.degree(1), 3);
+    EXPECT_EQ(graph.degree(1).get_value(), 3);
 
     EXPECT_TRUE(graph.remove_edge(loop));
     EXPECT_EQ(graph.vertex(1).incident_edges.get_length(), 1);
-    EXPECT_EQ(graph.degree(1), 1);
+    EXPECT_EQ(graph.degree(1).get_value(), 1);
     EXPECT_EQ(graph.edge_count(), 1);
 }
 
 TEST(Graph, InspectsEdgesAndDegreesInADirectedGraph) {
-    Graph<int> graph(4, GraphKind::Directed);
+    DirectedGraph<int> graph(4);
     const auto forward = graph.add_edge(0, 2, 3).id;
     const auto loop = graph.add_edge(2, 2, 1).id;
     const auto other = graph.add_edge(3, 2, 5).id;
@@ -155,10 +155,10 @@ TEST(Graph, InspectsEdgesAndDegreesInADirectedGraph) {
     EXPECT_TRUE(graph.has_edge(0, 2));
     EXPECT_FALSE(graph.has_edge(2, 0));
     EXPECT_TRUE(graph.edges_between(2, 0).is_empty());
-    EXPECT_EQ(graph.in_degree(2), 3);
-    EXPECT_EQ(graph.out_degree(2), 1);
-    EXPECT_EQ(graph.in_degree(1), 0);
-    EXPECT_EQ(graph.out_degree(1), 0);
+    EXPECT_EQ(graph.in_degree(2).get_value(), 3);
+    EXPECT_EQ(graph.out_degree(2).get_value(), 1);
+    EXPECT_EQ(graph.in_degree(1).get_value(), 0);
+    EXPECT_EQ(graph.out_degree(1).get_value(), 0);
     const auto incoming = graph.incoming(2);
     ASSERT_EQ(incoming.get_length(), 3);
     EXPECT_EQ(incoming.get(0).id, forward);
@@ -175,7 +175,7 @@ TEST(Graph, InspectsEdgesAndDegreesInADirectedGraph) {
     ASSERT_EQ(graph.edges().get_size(), 2);
     EXPECT_EQ(graph.edges().get(0).id, loop);
     EXPECT_EQ(graph.edges().get(1).id, other);
-    EXPECT_EQ(graph.in_degree(2), 2);
+    EXPECT_EQ(graph.in_degree(2).get_value(), 2);
     EXPECT_TRUE(graph.vertex(0).incident_edges.is_empty());
     ASSERT_EQ(graph.vertex(2).incident_edges.get_length(), 2);
     EXPECT_EQ(graph.vertex(2).incident_edges.get(0), loop);
@@ -183,7 +183,7 @@ TEST(Graph, InspectsEdgesAndDegreesInADirectedGraph) {
 }
 
 TEST(Graph, ListsUndirectedEdgesOnceAndOrientsIncomingTowardTheVertex) {
-    Graph<int> graph(2, GraphKind::Undirected);
+    UndirectedGraph<int> graph(2);
     const auto edge = graph.add_edge(0, 1, 4).id;
     const auto loop = graph.add_edge(0, 0, 5).id;
     ASSERT_EQ(graph.edges().get_size(), 2);
@@ -197,8 +197,8 @@ TEST(Graph, ListsUndirectedEdgesOnceAndOrientsIncomingTowardTheVertex) {
 }
 
 TEST(Graph, RemovesIncidentEdgesAndPreservesVertexIdsAndDataInBothModes) {
-    for (auto kind : {GraphKind::Directed, GraphKind::Undirected}) {
-        Graph<int, std::string> graph(2, kind);
+    const auto check = [](auto graph) {
+        const auto kind = graph.kind();
         EXPECT_EQ(graph.add_vertex("library"), 2);
         EXPECT_EQ(graph.add_vertex("workshop"), 3);
         const auto incoming = graph.add_edge(0, 1, 3).id;
@@ -256,17 +256,19 @@ TEST(Graph, RemovesIncidentEdgesAndPreservesVertexIdsAndDataInBothModes) {
         EXPECT_TRUE(graph.outgoing(2).is_empty());
         EXPECT_EQ(graph.vertex(3).data, "workshop");
         EXPECT_EQ(graph.vertex_at(2).id, 3);
-        Graph<int, std::string> assigned(0, GraphKind::Directed);
+        std::decay_t<decltype(graph)> assigned(0);
         assigned = graph;
         assigned.set_vertex_data(3, "new workshop");
         EXPECT_EQ(assigned.vertex(3).data, "new workshop");
         EXPECT_EQ(graph.vertex(3).data, "workshop");
         EXPECT_EQ(assigned.add_vertex(), 5);
-    }
+    };
+    check(DirectedGraph<int, std::string>(2));
+    check(UndirectedGraph<int, std::string>(2));
 }
 
 TEST(Graph, ClearKeepsKindAndDoesNotRecycleIds) {
-    Graph<int> graph(2, GraphKind::Directed);
+    DirectedGraph<int> graph(2);
     const auto old_id = graph.add_edge(0, 1, 5).id;
     graph.clear();
     EXPECT_EQ(graph.kind(), GraphKind::Directed);
@@ -283,7 +285,7 @@ TEST(Graph, ClearKeepsKindAndDoesNotRecycleIds) {
 }
 
 TEST(Graph, RejectsInvalidEditsAndQueriesBeforeChangingEdges) {
-    Graph<double> graph(2, GraphKind::Undirected);
+    UndirectedGraph<double> graph(2);
     const auto id = graph.add_edge(0, 1, 2.5).id;
     EXPECT_EQ(id, 1);
     EXPECT_FALSE(graph.remove_edge(-1));
@@ -299,9 +301,6 @@ TEST(Graph, RejectsInvalidEditsAndQueriesBeforeChangingEdges) {
     EXPECT_FALSE(graph.has_edge(-1, 0));
     EXPECT_THROW(graph.edges_between(0, -1), std::out_of_range);
     EXPECT_THROW(graph.incoming(2), std::out_of_range);
-    EXPECT_THROW(graph.in_degree(0), std::logic_error);
-    EXPECT_THROW(graph.out_degree(0), std::logic_error);
-    EXPECT_THROW((Graph<double>{1, GraphKind::Directed}.degree(0)), std::logic_error);
     EXPECT_EQ(graph.vertex_count(), 2);
     EXPECT_EQ(graph.edge_count(), 1);
     EXPECT_DOUBLE_EQ(graph.edge(id).get_value().weight, 2.5);
@@ -310,10 +309,10 @@ TEST(Graph, RejectsInvalidEditsAndQueriesBeforeChangingEdges) {
 }
 
 TEST(Graph, CopiesKeepTheirOwnEdgesAndAdjacency) {
-    Graph<int> original(2, GraphKind::Undirected);
+    UndirectedGraph<int> original(2);
     const auto id = original.add_edge(0, 1, 5).id;
-    Graph<int> copy = original;
-    Graph<int> assigned(0, GraphKind::Directed);
+    auto copy = original;
+    UndirectedGraph<int> assigned(0);
     assigned = original;
     copy.remove_edge(id);
     assigned.set_edge_weight(id, 4);
@@ -323,4 +322,19 @@ TEST(Graph, CopiesKeepTheirOwnEdgesAndAdjacency) {
     EXPECT_EQ(assigned.outgoing(1).get(0).weight, 4);
     EXPECT_EQ(original.edge(id).get_value().weight, 5);
     EXPECT_EQ(original.outgoing(1).get(0).weight, 5);
+}
+
+TEST(Graph, DegreesDistinguishMissingAndIsolatedVertices) {
+    DirectedGraph<int> directed(2);
+    UndirectedGraph<int> undirected(2);
+    ASSERT_TRUE(directed.remove_vertex(0));
+    ASSERT_TRUE(undirected.remove_vertex(0));
+    EXPECT_FALSE(directed.in_degree(0).has_value());
+    EXPECT_FALSE(directed.out_degree(0).has_value());
+    EXPECT_FALSE(undirected.degree(0).has_value());
+    EXPECT_EQ(directed.in_degree(1).get_value(), 0);
+    EXPECT_EQ(directed.out_degree(1).get_value(), 0);
+    EXPECT_EQ(undirected.degree(1).get_value(), 0);
+    static_assert(!std::is_assignable_v<Graph<int>&, const Graph<int>&>);
+    static_assert(!std::is_assignable_v<DirectedGraph<int>&, const UndirectedGraph<int>&>);
 }

@@ -3,7 +3,7 @@
 #include "algorithms/dijkstra_scan.h"
 
 TEST(DijkstraScan, ImprovesAnExistingPathAndRestoresRoute) {
-    Graph<int> graph(4, GraphKind::Directed);
+    DirectedGraph<int> graph(4);
     graph.add_edge(0, 1, 4);
     graph.add_edge(0, 2, 1);
     graph.add_edge(2, 1, 2);
@@ -28,7 +28,7 @@ TEST(DijkstraScan, ImprovesAnExistingPathAndRestoresRoute) {
 }
 
 TEST(DijkstraScan, HandlesUndirectedFractionalEdgesAndZeroCycle) {
-    Graph<double> graph(4, GraphKind::Undirected);
+    UndirectedGraph<double> graph(4);
     graph.add_edge(1, 0, 0);
     graph.add_edge(1, 2, 1.25);
     graph.add_edge(2, 3, 0.5);
@@ -39,7 +39,7 @@ TEST(DijkstraScan, HandlesUndirectedFractionalEdgesAndZeroCycle) {
 }
 
 TEST(DijkstraScan, DistinguishesMaximumDistanceOverflowAndUnreachable) {
-    Graph<int> graph(8, GraphKind::Directed);
+    DirectedGraph<int> graph(8);
     const int max = std::numeric_limits<int>::max();
     ASSERT_TRUE(graph.remove_vertex(4));
     graph.add_edge(0, 1, max);
@@ -59,9 +59,9 @@ TEST(DijkstraScan, DistinguishesMaximumDistanceOverflowAndUnreachable) {
 }
 
 TEST(DijkstraScan, RejectsInvalidSource) {
-    Graph<int> graph(1, GraphKind::Directed);
+    DirectedGraph<int> graph(1);
     EXPECT_EQ(dijkstra_scan(graph, -1).status(0), PathStatus::UnknownSource);
     EXPECT_EQ(dijkstra_scan(graph, 1).status(0), PathStatus::UnknownSource);
-    Graph<int> empty(0, GraphKind::Directed);
+    DirectedGraph<int> empty(0);
     EXPECT_EQ(dijkstra_scan(empty, 0).status(0), PathStatus::UnknownSource);
 }

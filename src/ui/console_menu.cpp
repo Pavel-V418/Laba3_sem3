@@ -54,7 +54,7 @@ std::unique_ptr<ConsoleGraph> ReadGraph()
     const auto kind = ReadGraphKind();
     std::cout << "Vertex count: ";
     const int count = ReadIntInRange(0, std::numeric_limits<int>::max());
-    return std::make_unique<ConsoleGraph>(count, kind);
+    return make_graph<double>(count, kind);
 }
 
 std::unique_ptr<ConsoleGraph> ReadGeneratedGraph()
@@ -272,11 +272,12 @@ void FindShortestPaths(const ConsoleGraph& graph)
 
 void ColorGraph(const ConsoleGraph& graph)
 {
-    const auto coloring = greedy_color(graph);
-    if (coloring.status == ColoringStatus::DirectedGraph) {
+    const auto* undirected = dynamic_cast<const UndirectedGraph<double>*>(&graph);
+    if (!undirected) {
         std::cout << "Coloring requires an undirected graph.\n";
         return;
     }
+    const auto coloring = greedy_color(*undirected);
     if (coloring.status == ColoringStatus::SelfLoop) {
         std::cout << "A graph with a self-loop cannot be properly colored.\n";
         return;
@@ -293,7 +294,7 @@ void ColorGraph(const ConsoleGraph& graph)
 
 void RunConsoleMenu()
 {
-    auto graph = std::make_unique<ConsoleGraph>(0, GraphKind::Directed);
+    auto graph = make_graph<double>(0, GraphKind::Directed);
     campus::CampusMap campus_map;
     std::cout << std::setprecision(std::numeric_limits<double>::digits10);
     while (true)

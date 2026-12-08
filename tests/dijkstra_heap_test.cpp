@@ -5,7 +5,7 @@
 #include "algorithms/dijkstra_scan.h"
 
 TEST(DijkstraHeap, ImprovesAQueuedVertexAndRestoresPath) {
-    Graph<double> graph(5, GraphKind::Directed);
+    DirectedGraph<double> graph(5);
     graph.add_edge(0, 1, 8);
     graph.add_edge(0, 2, 1.25);
     graph.add_edge(2, 1, 0.5);
@@ -24,7 +24,7 @@ TEST(DijkstraHeap, ImprovesAQueuedVertexAndRestoresPath) {
 }
 
 TEST(DijkstraHeap, HandlesOverflowAndKeepsRepresentableAlternatives) {
-    Graph<int> graph(6, GraphKind::Directed);
+    DirectedGraph<int> graph(6);
     const int max = std::numeric_limits<int>::max();
     graph.add_edge(0, 1, max);
     graph.add_edge(1, 2, 1);
@@ -43,10 +43,10 @@ TEST(DijkstraHeap, HandlesOverflowAndKeepsRepresentableAlternatives) {
 }
 
 TEST(DijkstraHeap, RejectsInvalidSource) {
-    Graph<int> graph(1, GraphKind::Directed);
+    DirectedGraph<int> graph(1);
     EXPECT_EQ(dijkstra_heap(graph, -1).status(0), PathStatus::UnknownSource);
     EXPECT_EQ(dijkstra_heap(graph, 1).status(0), PathStatus::UnknownSource);
-    Graph<int> empty(0, GraphKind::Undirected);
+    UndirectedGraph<int> empty(0);
     EXPECT_EQ(dijkstra_heap(empty, 0).status(0), PathStatus::UnknownSource);
 }
 
@@ -54,7 +54,8 @@ TEST(DijkstraHeap, MatchesScanOnGeneratedGraphsAndReturnsValidRoutes) {
     std::mt19937 random(17);
     for (auto kind : {GraphKind::Directed, GraphKind::Undirected}) {
         for (int edge_count : {0, 15, 150}) {
-            Graph<int> graph(12, kind);
+            auto owner = make_graph<int>(12, kind);
+            auto& graph = *owner;
             for (int i = 0; i < edge_count; ++i) {
                 const int from = static_cast<int>(random() % graph.vertex_count());
                 const int to = static_cast<int>(random() % graph.vertex_count());

@@ -133,9 +133,11 @@ TEST(GraphGenerator, TreeHasOneParentPerVertexAndAllVerticesReachableFromRoot)
         EXPECT_EQ(tree->edge_count(), config.vertices - 1);
         if (kind == GraphKind::Directed)
         {
-            EXPECT_EQ(tree->in_degree(0), 0);
+            const auto* directed = dynamic_cast<const DirectedGraph<double>*>(tree.get());
+            ASSERT_NE(directed, nullptr);
+            EXPECT_EQ(directed->in_degree(0).get_value(), 0);
             for (int vertex = 1; vertex < config.vertices; ++vertex)
-                EXPECT_EQ(tree->in_degree(vertex), 1);
+                EXPECT_EQ(directed->in_degree(vertex).get_value(), 1);
         }
 
         const auto paths = dijkstra_heap(*tree, 0);

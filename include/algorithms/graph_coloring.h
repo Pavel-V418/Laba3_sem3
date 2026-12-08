@@ -4,7 +4,7 @@
 
 #include "graph/graph.h"
 
-enum class ColoringStatus { Success, DirectedGraph, SelfLoop };
+enum class ColoringStatus { Success, SelfLoop };
 
 struct GraphColoring {
     ColoringStatus status;
@@ -23,7 +23,7 @@ struct GraphColoring {
 
 private:
     template<class Weight, class T>
-    friend GraphColoring greedy_color(const Graph<Weight, T>& graph);
+    friend GraphColoring greedy_color(const UndirectedGraph<Weight, T>& graph);
 
     explicit GraphColoring(int vertex_count, ColoringStatus state = ColoringStatus::Success)
         : status(state), colors(vertex_count), vertex_ids_(vertex_count) {}
@@ -33,10 +33,8 @@ private:
 
 // Обходим вершины по порядку и назначаем каждой наименьший доступный положительный номер цвета.
 template<class Weight, class T>
-GraphColoring greedy_color(const Graph<Weight, T>& graph)
+GraphColoring greedy_color(const UndirectedGraph<Weight, T>& graph)
 {
-    if (graph.kind() != GraphKind::Undirected)
-        return GraphColoring(0, ColoringStatus::DirectedGraph);
     for (int i = 0; i < graph.edge_count(); ++i) {
         const auto& edge = graph.edges().get(i);
         if (edge.from == edge.to)

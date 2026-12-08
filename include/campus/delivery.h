@@ -54,7 +54,7 @@ public:
 
         // В графе с обратным направлением рёбер считаем расстояния от пункта назначения.
         // В исходном графе это время доставки из каждой точки отправления до пункта назначения.
-        Graph<int> reversed(PlaceCount, GraphKind::Directed);
+        DirectedGraph<int> reversed(PlaceCount);
         const auto& edges = graph_.edges();
         for (int i = 0; i < edges.get_size(); ++i)
         {
@@ -99,9 +99,9 @@ private:
             throw std::logic_error("Invalid passage in campus map");
     }
 
-    static Graph<int> make_demo_graph()
+    static DirectedGraph<int> make_demo_graph()
     {
-        Graph<int> graph(PlaceCount, GraphKind::Directed);
+        DirectedGraph<int> graph(PlaceCount);
         add_passage(graph, DispatchA, Passage, 3);
         add_passage(graph, Passage, BuildingB, 4);
         add_passage(graph, DispatchB, Library, 5);
@@ -113,7 +113,7 @@ private:
         return graph;
     }
 
-    Graph<int> graph_ = make_demo_graph();
+    DirectedGraph<int> graph_ = make_demo_graph();
 };
 
 } // Пространство имён campus

@@ -199,7 +199,7 @@ inline GenerationResult generate_graph(const GraphGenerationConfig& config)
     const auto status = graph_generator_detail::validate(config);
     if (status != GenerationStatus::Success)
         return {status, nullptr};
-    auto graph = std::make_unique<Graph<double>>(config.vertices, config.kind);
+    auto graph = make_graph<double>(config.vertices, config.kind);
     std::mt19937_64 topology_random(config.seed);
     std::mt19937_64 weight_random(config.seed ^ 0x9e3779b97f4a7c15ULL);
     std::uniform_real_distribution<double> weights(config.min_weight, config.max_weight);

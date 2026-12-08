@@ -31,7 +31,7 @@ void ExpectProperColoring(const Graph<Weight, T>& graph, const GraphColoring& co
 
 TEST(GraphColoring, TriangleRequiresThreeColors)
 {
-    Graph<int> graph(3, GraphKind::Undirected);
+    UndirectedGraph<int> graph(3);
     graph.add_edge(0, 1, 1);
     graph.add_edge(1, 2, 1);
     graph.add_edge(2, 0, 1);
@@ -43,7 +43,7 @@ TEST(GraphColoring, TriangleRequiresThreeColors)
 
 TEST(GraphColoring, TreeInParentFirstOrderUsesTwoColors)
 {
-    Graph<int> graph(6, GraphKind::Undirected);
+    UndirectedGraph<int> graph(6);
     graph.add_edge(0, 1, 1);
     graph.add_edge(0, 2, 1);
     graph.add_edge(1, 3, 1);
@@ -57,7 +57,7 @@ TEST(GraphColoring, TreeInParentFirstOrderUsesTwoColors)
 
 TEST(GraphColoring, ReusesColorsAcrossComponentsAndHandlesParallelEdges)
 {
-    Graph<double> graph(5, GraphKind::Undirected);
+    UndirectedGraph<double> graph(5);
     graph.add_edge(0, 1, 0);
     graph.add_edge(0, 1, 4.5);
     graph.add_edge(2, 3, 3.25);
@@ -70,12 +70,12 @@ TEST(GraphColoring, ReusesColorsAcrossComponentsAndHandlesParallelEdges)
 
 TEST(GraphColoring, UsesZeroColorsForEmptyGraphAndOneForIsolatedVertices)
 {
-    const Graph<int> empty(0, GraphKind::Undirected);
+    const UndirectedGraph<int> empty(0);
     const auto empty_coloring = greedy_color(empty);
     EXPECT_EQ(empty_coloring.color_count, 0);
     ExpectProperColoring(empty, empty_coloring);
 
-    const Graph<int> isolated(3, GraphKind::Undirected);
+    const UndirectedGraph<int> isolated(3);
     const auto coloring = greedy_color(isolated);
     EXPECT_EQ(coloring.color_count, 1);
     ExpectProperColoring(isolated, coloring);
@@ -83,7 +83,7 @@ TEST(GraphColoring, UsesZeroColorsForEmptyGraphAndOneForIsolatedVertices)
 
 TEST(GraphColoring, GreedyVertexOrderMayUseMoreThanTheMinimum)
 {
-    Graph<int> graph(4, GraphKind::Undirected);
+    UndirectedGraph<int> graph(4);
     graph.add_edge(0, 2, 1);
     graph.add_edge(2, 3, 1);
     graph.add_edge(3, 1, 1);
@@ -96,7 +96,7 @@ TEST(GraphColoring, GreedyVertexOrderMayUseMoreThanTheMinimum)
 
 TEST(GraphColoring, ReportsSelfLoopsAndCanRecolorAfterRemoval)
 {
-    Graph<int> graph(2, GraphKind::Undirected);
+    UndirectedGraph<int> graph(2);
     const auto loop = graph.add_edge(1, 1, 0).id;
     EXPECT_EQ(greedy_color(graph).status, ColoringStatus::SelfLoop);
 
@@ -108,7 +108,7 @@ TEST(GraphColoring, ReportsSelfLoopsAndCanRecolorAfterRemoval)
 
 TEST(GraphColoring, ColorsByVertexIdAfterVertexRemoval)
 {
-    Graph<int, char> graph(5, GraphKind::Undirected);
+    UndirectedGraph<int, char> graph(5);
     graph.add_edge(1, 3, 1);
     graph.add_edge(3, 4, 1);
     ASSERT_TRUE(graph.remove_vertex(0));
@@ -121,9 +121,9 @@ TEST(GraphColoring, ColorsByVertexIdAfterVertexRemoval)
     ExpectProperColoring(graph, coloring);
 }
 
-TEST(GraphColoring, RejectsDirectedGraph)
+TEST(GraphColoring, AcceptsOnlyUndirectedGraphs)
 {
-    Graph<int> graph(2, GraphKind::Directed);
-    graph.add_edge(0, 1, 1);
-    EXPECT_EQ(greedy_color(graph).status, ColoringStatus::DirectedGraph);
+    using ColorFunction = decltype(&greedy_color<int, int>);
+    static_assert(std::is_invocable_v<ColorFunction, const UndirectedGraph<int>&>);
+    static_assert(!std::is_invocable_v<ColorFunction, const DirectedGraph<int>&>);
 }
