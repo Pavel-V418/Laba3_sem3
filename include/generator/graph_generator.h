@@ -8,18 +8,30 @@
 #include <random>
 #include <utility>
 #include <stdexcept>
+#include <type_traits>
 
 #include "graph/graph.h"
 
 enum class GraphTopology { Random, Grid, Tree };
 
-enum class GenerationStatus { Success, InvalidVertexCount, InvalidWeights, InvalidEdgeCount, InvalidColumns, TooManyEdges };
-
-struct GenerationResult {
-    GenerationStatus status;
-    std::unique_ptr<Graph<double>> graph;
+enum class GenerationStatus {
+    Success, InvalidVertexCount, InvalidWeights, InvalidEdgeCount, InvalidColumns, TooManyEdges,
+    TooLarge // граф больше практических пределов ниже (иначе не хватит памяти)
 };
 
+// Практические пределы генератора: защита от запросов, для которых не хватит памяти.
+constexpr int max_generated_vertices = 1'000'000;
+constexpr int max_generated_edges = 10'000'000;
+
+template<class Weight = double>
+struct GenerationResult {
+    GenerationStatus status;
+    std::unique_ptr<Graph<Weight>> graph;
+};
+
+// Диапазон весов задаётся числами double для любого типа веса.
+// Для целого типа веса границы должны быть целыми, вес выбирается из [min_weight, max_weight] включительно.
+// Для вещественного — из [min_weight, max_weight).
 struct GraphGenerationConfig {
     GraphTopology topology = GraphTopology::Random;
     GraphKind kind = GraphKind::Undirected;
@@ -151,12 +163,60 @@ void add_random_edges(const GraphGenerationConfig& config, std::mt19937_64& rand
     }
 }
 
-inline GenerationStatus validate(const GraphGenerationConfig& config)
+// Помещаются ли границы весов в тип Weight
+template<class Weight>
+bool weights_fit(const GraphGenerationConfig& config)
+{
+    if constexpr (std::is_integral_v<Weight>) {
+        // 2^digits — первое значение, которое уже не помещается в Weight (степень двойки в double точна).
+        const double limit = std::ldexp(1.0, std::numeric_limits<Weight>::digits);
+        return std::floor(config.min_weight) == config.min_weight
+            && std::floor(config.max_weight) == config.max_weight
+            && config.max_weight < limit;
+    } else {
+        return config.max_weight <= static_cast<double>(std::numeric_limits<Weight>::max());
+    }
+}
+
+// Случайный вес из диапазона конфигурации
+template<class Weight>
+class WeightSource {
+public:
+    WeightSource(const GraphGenerationConfig& config, std::uint64_t seed)
+        : random_(seed),
+          min_(static_cast<Weight>(config.min_weight)),
+          max_(static_cast<Weight>(config.max_weight)) {}
+
+    Weight next()
+    {
+        if (min_ == max_)
+            return min_;
+        if constexpr (std::is_integral_v<Weight>) {
+            // uniform_int_distribution не принимает char-типы, поэтому берём unsigned long long (веса неотрицательны).
+            using Wide = unsigned long long;
+            return static_cast<Weight>(std::uniform_int_distribution<Wide>(
+                static_cast<Wide>(min_), static_cast<Wide>(max_))(random_));
+        } else {
+            return std::uniform_real_distribution<Weight>(min_, max_)(random_);
+        }
+    }
+
+private:
+    std::mt19937_64 random_;
+    Weight min_;
+    Weight max_;
+};
+
+template<class Weight>
+GenerationStatus validate(const GraphGenerationConfig& config)
 {
     if (config.vertices < 0)
         return GenerationStatus::InvalidVertexCount;
+    if (config.vertices > max_generated_vertices)
+        return GenerationStatus::TooLarge;
     if (!std::isfinite(config.min_weight) || !std::isfinite(config.max_weight) ||
-        config.min_weight < 0.0 || config.min_weight > config.max_weight)
+        config.min_weight < 0.0 || config.min_weight > config.max_weight ||
+        !weights_fit<Weight>(config))
         return GenerationStatus::InvalidWeights;
 
     if (config.topology == GraphTopology::Random)
@@ -166,6 +226,8 @@ inline GenerationStatus validate(const GraphGenerationConfig& config)
         if (config.random_edges < 0 ||
             static_cast<Rank>(config.random_edges) > possible_edges(config.vertices, config.kind))
             return GenerationStatus::InvalidEdgeCount;
+        if (config.random_edges > max_generated_edges)
+            return GenerationStatus::TooLarge;
     }
     if (config.topology == GraphTopology::Grid)
     {
@@ -187,26 +249,26 @@ inline GenerationStatus validate(const GraphGenerationConfig& config)
 
 } // Пространство имён graph_generator_detail
 
+// Сколько случайных рёбер можно запросить: не больше числа пар вершин и не больше предела генератора.
 inline int max_random_edges(int vertices, GraphKind kind)
 {
     const auto count = graph_generator_detail::possible_edges(vertices, kind);
-    const int limit = std::numeric_limits<EdgeId>::max() - 1;
+    const int limit = max_generated_edges;
     return count > static_cast<graph_generator_detail::Rank>(limit) ? limit : static_cast<int>(count);
 }
 
-inline GenerationResult generate_graph(const GraphGenerationConfig& config)
+// Weight — тип веса рёбер (по умолчанию double, можно целый: int, long long и т.д.).
+template<class Weight = double>
+GenerationResult<Weight> generate_graph(const GraphGenerationConfig& config)
 {
-    const auto status = graph_generator_detail::validate(config);
+    const auto status = graph_generator_detail::validate<Weight>(config);
     if (status != GenerationStatus::Success)
         return {status, nullptr};
-    auto graph = make_graph<double>(config.vertices, config.kind);
+    auto graph = make_graph<Weight>(config.vertices, config.kind);
     std::mt19937_64 topology_random(config.seed);
-    std::mt19937_64 weight_random(config.seed ^ 0x9e3779b97f4a7c15ULL);
-    std::uniform_real_distribution<double> weights(config.min_weight, config.max_weight);
+    graph_generator_detail::WeightSource<Weight> weights(config, config.seed ^ 0x9e3779b97f4a7c15ULL);
     const auto add_edge = [&](int from, int to) {
-        const double weight = config.min_weight == config.max_weight
-            ? config.min_weight : weights(weight_random);
-        if (graph->add_edge(from, to, weight).status != EdgeEditStatus::Success)
+        if (graph->add_edge(from, to, weights.next()).status != EdgeEditStatus::Success)
             throw std::logic_error("Generator produced an invalid edge");
     };
 

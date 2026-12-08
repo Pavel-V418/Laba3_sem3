@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include "algorithms/dijkstra_heap.h"
+#include "algorithms/dijkstra.h"
 #include "generator/graph_generator.h"
 
 TEST(GraphGenerator, RandomGraphsHaveExactlyTheRequestedDistinctEdges)
@@ -33,9 +33,9 @@ TEST(GraphGenerator, RandomGraphsHaveExactlyTheRequestedDistinctEdges)
                 EXPECT_NE(edge.from, edge.to);
                 EXPECT_GE(edge.weight, config.min_weight);
                 EXPECT_LE(edge.weight, config.max_weight);
-                EXPECT_EQ(graph->edges_between(edge.from, edge.to).get_length(), 1);
+                EXPECT_EQ(graph->edges_between(edge.from, edge.to).get_value().get_length(), 1);
                 if (kind == GraphKind::Undirected)
-                    EXPECT_EQ(graph->edges_between(edge.to, edge.from).get_length(), 1);
+                    EXPECT_EQ(graph->edges_between(edge.to, edge.from).get_value().get_length(), 1);
             }
         }
     }
@@ -104,7 +104,7 @@ TEST(GraphGenerator, GridConnectsHorizontalAndVerticalNeighborsWithPartialLastRo
     EXPECT_TRUE(grid->has_edge(6, 7));
     EXPECT_FALSE(grid->has_edge(2, 3));
     EXPECT_FALSE(grid->has_edge(3, 0));
-    EXPECT_DOUBLE_EQ(grid->edges_between(0, 3).get(0).weight, 2.5);
+    EXPECT_DOUBLE_EQ(grid->edges_between(0, 3).get_value().get(0).weight, 2.5);
 
     config.kind = GraphKind::Undirected;
     config.grid_columns = 1;
@@ -193,6 +193,49 @@ TEST(GraphGenerator, RejectsInvalidParametersAndChecksCapacityBeforeAllocation)
     EXPECT_EQ(generate_graph(config).status, GenerationStatus::InvalidColumns);
     config.vertices = std::numeric_limits<int>::max();
     config.grid_columns = 2;
-    EXPECT_EQ(generate_graph(config).status, GenerationStatus::TooManyEdges);
-    EXPECT_EQ(max_random_edges(config.vertices, config.kind), std::numeric_limits<int>::max() - 1);
+    EXPECT_EQ(generate_graph(config).status, GenerationStatus::TooLarge);
+    EXPECT_EQ(max_random_edges(config.vertices, config.kind), max_generated_edges);
+}
+
+TEST(GraphGenerator, RejectsGraphsBeyondPracticalLimitsBeforeAllocation)
+{
+    GraphGenerationConfig config;
+    config.vertices = max_generated_vertices + 1;
+    EXPECT_EQ(generate_graph(config).status, GenerationStatus::TooLarge);
+
+    config.vertices = 10000; // пар вершин ~5·10^7, больше предела рёбер
+    config.random_edges = max_generated_edges + 1;
+    EXPECT_EQ(generate_graph(config).status, GenerationStatus::TooLarge);
+    config.random_edges = max_generated_edges;
+    EXPECT_EQ(graph_generator_detail::validate<double>(config), GenerationStatus::Success);
+}
+
+TEST(GraphGenerator, GeneratesIntegerWeightsInInclusiveRange)
+{
+    GraphGenerationConfig config;
+    config.kind = GraphKind::Directed;
+    config.vertices = 30;
+    config.random_edges = 300;
+    config.min_weight = 1;
+    config.max_weight = 3;
+    config.seed = 5;
+    const auto result = generate_graph<int>(config);
+    ASSERT_EQ(result.status, GenerationStatus::Success);
+    const auto& graph = result.graph;
+    ASSERT_EQ(graph->edge_count(), 300);
+    bool seen[4] = {false, false, false, false};
+    for (int i = 0; i < graph->edge_count(); ++i) {
+        const int weight = graph->edges().get(i).weight;
+        ASSERT_GE(weight, 1);
+        ASSERT_LE(weight, 3);
+        seen[weight] = true;
+    }
+    EXPECT_TRUE(seen[1] && seen[2] && seen[3]); // обе границы достижимы
+
+    // Целые веса требуют целых границ, помещающихся в тип.
+    config.max_weight = 2.5;
+    EXPECT_EQ(generate_graph<int>(config).status, GenerationStatus::InvalidWeights);
+    config.max_weight = 3'000'000'000.0;
+    EXPECT_EQ(generate_graph<int>(config).status, GenerationStatus::InvalidWeights);
+    EXPECT_EQ(generate_graph<long long>(config).status, GenerationStatus::Success);
 }

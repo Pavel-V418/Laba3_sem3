@@ -1,8 +1,7 @@
 #include <limits>
 #include <random>
 #include <gtest/gtest.h>
-#include "algorithms/dijkstra_heap.h"
-#include "algorithms/dijkstra_scan.h"
+#include "algorithms/dijkstra.h"
 
 TEST(DijkstraHeap, ImprovesAQueuedVertexAndRestoresPath) {
     DirectedGraph<double> graph(5);
@@ -84,7 +83,7 @@ TEST(DijkstraHeap, MatchesScanOnGeneratedGraphsAndReturnsValidRoutes) {
 
                     int weight = 0;
                     for (int step = 1; step < route.value.get_size(); ++step) {
-                        const auto& edges = graph.outgoing(route.value.get(step - 1));
+                        const auto edges = graph.outgoing(route.value.get(step - 1)).get_value();
                         int lightest = std::numeric_limits<int>::max();
                         for (int i = 0; i < edges.get_length(); ++i) {
                             const auto& edge = edges.get(i);

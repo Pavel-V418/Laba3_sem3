@@ -166,7 +166,10 @@ inline BenchmarkResult run_dijkstra_benchmark(const DijkstraBenchmarkConfig& con
         return {BenchmarkStatus::InvalidRepetitions, {}};
 
     const int largest = config.max_vertices - (config.max_vertices - config.min_vertices) % config.vertex_step;
-    if (dijkstra_benchmark_detail::edge_count(largest, GraphKind::Directed, GraphDensity::Dense) >= std::numeric_limits<int>::max())
+    // Самый большой граф замера должен укладываться в пределы генератора.
+    if (largest > max_generated_vertices ||
+        dijkstra_benchmark_detail::edge_count(largest, GraphKind::Directed, GraphDensity::Dense) >
+            static_cast<std::uint64_t>(max_generated_edges))
         return {BenchmarkStatus::TooManyEdges, {}};
 
     constexpr GraphKind kinds[] = {GraphKind::Directed, GraphKind::Undirected};

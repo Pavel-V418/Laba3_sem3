@@ -1,24 +1,25 @@
 #pragma once
 
-#include <stdexcept>
-
 #include "graph/graph.h"
 
 enum class ColoringStatus { Success, SelfLoop };
 
-struct GraphColoring {
-    ColoringStatus status;
-    // Цвета хранятся в порядке вершин на момент раскраски.
-    DynamicArray<int> colors;
-    int color_count = 0;
+// Результат раскраски. Снаружи только читается: изменить его может лишь greedy_color.
+class GraphColoring {
+public:
+    ColoringStatus status() const { return status_; }
+    int color_count() const { return color_count_; }
+    // Цвета в порядке вершин на момент раскраски (по позиции, не по id).
+    const DynamicArray<int>& colors() const { return colors_; }
 
-    int color(int id) const {
+    // Пустой Option, если вершины с таким id не было в раскрашенном графе.
+    Option<int> color(int id) const {
         const int index = graph_detail::find_id_index(vertex_ids_.get_size(), id, [this](int position) {
             return vertex_ids_.get(position);
         });
         if (index == -1)
-            throw std::out_of_range("Vertex ID is outside the coloring result");
-        return colors.get(index);
+            return {};
+        return colors_.get(index);
     }
 
 private:
@@ -26,8 +27,11 @@ private:
     friend GraphColoring greedy_color(const UndirectedGraph<Weight, T>& graph);
 
     explicit GraphColoring(int vertex_count, ColoringStatus state = ColoringStatus::Success)
-        : status(state), colors(vertex_count), vertex_ids_(vertex_count) {}
+        : status_(state), colors_(vertex_count), vertex_ids_(vertex_count) {}
 
+    ColoringStatus status_;
+    DynamicArray<int> colors_;
+    int color_count_ = 0;
     DynamicArray<int> vertex_ids_;
 };
 
@@ -46,7 +50,7 @@ GraphColoring greedy_color(const UndirectedGraph<Weight, T>& graph)
     DynamicArray<int> blocked_at(vertex_count);
     for (int vertex = 0; vertex < vertex_count; ++vertex)
     {
-        result.colors.set(0, vertex);
+        result.colors_.set(0, vertex);
         result.vertex_ids_.set(graph.vertex_at(vertex).id, vertex);
         blocked_at.set(-1, vertex);
     }
@@ -54,21 +58,21 @@ GraphColoring greedy_color(const UndirectedGraph<Weight, T>& graph)
     for (int vertex = 0; vertex < vertex_count; ++vertex)
     {
         graph.for_each_outgoing_at(vertex, [&](const Edge<Weight>& edge) {
-            const int neighbor = graph.vertex_index(edge.to).get_value();
+            const int neighbor = graph_detail::target_index(graph, edge);
 
-            const int color = result.colors.get(neighbor);
+            const int color = result.colors_.get(neighbor);
             if (color > 0)
                 blocked_at.set(vertex, color - 1);
         });
 
         // Отмечаем занятые цвета индексом текущей вершины. Метки предыдущих вершин можно оставить.
         int color = 1;
-        while (color <= result.color_count && blocked_at.get(color - 1) == vertex)
+        while (color <= result.color_count_ && blocked_at.get(color - 1) == vertex)
             ++color;
 
-        result.colors.set(color, vertex);
-        if (color > result.color_count)
-            result.color_count = color;
+        result.colors_.set(color, vertex);
+        if (color > result.color_count_)
+            result.color_count_ = color;
     }
     return result;
 }

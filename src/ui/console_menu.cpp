@@ -4,6 +4,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <type_traits>
 
 #include "algorithms/dijkstra.h"
 #include "algorithms/graph_coloring.h"
@@ -15,16 +16,70 @@
 
 namespace {
 
-using ConsoleGraph = Graph<double>;
+// Текущий граф меню. Заполнен ровно один указатель: граф с целыми или с вещественными весами.
+// Оба указателя пусты только у результата неудачной генерации.
+struct ConsoleGraph {
+    std::unique_ptr<Graph<int>> integer;
+    std::unique_ptr<Graph<double>> real;
+
+    bool has_graph() const { return integer || real; }
+};
+
+// Вызывает action для того графа, который сейчас выбран. Сами действия написаны шаблонами по типу веса.
+template<class Action>
+void WithGraph(ConsoleGraph& graph, Action action)
+{
+    if (graph.integer)
+        action(*graph.integer);
+    else
+        action(*graph.real);
+}
+
+template<class Weight>
+ConsoleGraph WrapGraph(std::unique_ptr<Graph<Weight>> graph)
+{
+    ConsoleGraph result;
+    if constexpr (std::is_same_v<Weight, int>)
+        result.integer = std::move(graph);
+    else
+        result.real = std::move(graph);
+    return result;
+}
 
 const char* GraphKindName(GraphKind kind)
 {
     return kind == GraphKind::Directed ? "directed" : "undirected";
 }
 
-void PrintMenu(const ConsoleGraph& graph)
+template<class Weight>
+const char* WeightTypeName()
+{
+    return std::is_integral_v<Weight> ? "integer" : "real";
+}
+
+enum class WeightType { Integer, Real };
+
+WeightType ReadWeightType()
+{
+    std::cout << "Weight type (1 = integer, 2 = real): ";
+    return ReadIntInRange(1, 2) == 1 ? WeightType::Integer : WeightType::Real;
+}
+
+// Чтение веса нужного типа (веса неотрицательны)
+template<class Weight>
+Weight ReadWeight()
+{
+    if constexpr (std::is_integral_v<Weight>)
+        return ReadIntInRange(0, std::numeric_limits<int>::max());
+    else
+        return ReadNonnegativeDouble();
+}
+
+template<class Weight>
+void PrintMenu(const Graph<Weight>& graph)
 {
     std::cout << "\nGraph: " << GraphKindName(graph.kind())
+              << ", weights: " << WeightTypeName<Weight>()
               << ", vertices: " << graph.vertex_count()
               << ", edges: " << graph.edge_count() << '\n'
               << "1. Create or replace graph\n"
@@ -49,15 +104,20 @@ GraphKind ReadGraphKind()
     return ReadIntInRange(1, 2) == 1 ? GraphKind::Directed : GraphKind::Undirected;
 }
 
-std::unique_ptr<ConsoleGraph> ReadGraph()
+ConsoleGraph ReadGraph()
 {
+    const auto weight_type = ReadWeightType();
     const auto kind = ReadGraphKind();
-    std::cout << "Vertex count: ";
-    const int count = ReadIntInRange(0, std::numeric_limits<int>::max());
-    return make_graph<double>(count, kind);
+    std::cout << "Vertex count (0.." << max_generated_vertices << "): ";
+    const int count = ReadIntInRange(0, max_generated_vertices);
+    if (weight_type == WeightType::Integer)
+        return WrapGraph(make_graph<int>(count, kind));
+    return WrapGraph(make_graph<double>(count, kind));
 }
 
-std::unique_ptr<ConsoleGraph> ReadGeneratedGraph()
+// Пустой ConsoleGraph, если параметры генерации не подошли.
+template<class Weight>
+ConsoleGraph ReadGeneratedGraph()
 {
     GraphGenerationConfig config;
     std::cout << "Topology (1 = random, 2 = grid, 3 = tree): ";
@@ -68,8 +128,8 @@ std::unique_ptr<ConsoleGraph> ReadGeneratedGraph()
         config.topology = GraphTopology::Tree;
 
     config.kind = ReadGraphKind();
-    std::cout << "Vertex count: ";
-    config.vertices = ReadIntInRange(0, std::numeric_limits<int>::max());
+    std::cout << "Vertex count (0.." << max_generated_vertices << "): ";
+    config.vertices = ReadIntInRange(0, max_generated_vertices);
 
     if (config.topology == GraphTopology::Random)
     {
@@ -84,45 +144,62 @@ std::unique_ptr<ConsoleGraph> ReadGeneratedGraph()
     }
 
     std::cout << "Minimum weight: ";
-    config.min_weight = ReadNonnegativeDouble();
-    std::cout << "Maximum weight (at least " << config.min_weight << "): ";
-    config.max_weight = ReadNonnegativeDouble();
-    while (config.max_weight < config.min_weight)
+    const Weight min_weight = ReadWeight<Weight>();
+    std::cout << "Maximum weight (at least " << min_weight << "): ";
+    Weight max_weight = ReadWeight<Weight>();
+    while (max_weight < min_weight)
     {
-        std::cout << "Maximum weight must be at least " << config.min_weight << ": ";
-        config.max_weight = ReadNonnegativeDouble();
+        std::cout << "Maximum weight must be at least " << min_weight << ": ";
+        max_weight = ReadWeight<Weight>();
     }
+    config.min_weight = static_cast<double>(min_weight);
+    config.max_weight = static_cast<double>(max_weight);
 
     std::cout << "Seed (nonnegative integer): ";
     config.seed = ReadUInt64();
-    auto generated = generate_graph(config);
+    auto generated = generate_graph<Weight>(config);
     switch (generated.status) {
         case GenerationStatus::Success: break;
         case GenerationStatus::InvalidVertexCount:
             std::cout << "Invalid vertex count.\n";
-            return nullptr;
+            return {};
         case GenerationStatus::InvalidWeights:
             std::cout << "Invalid weight range.\n";
-            return nullptr;
+            return {};
         case GenerationStatus::InvalidEdgeCount:
             std::cout << "Invalid edge count.\n";
-            return nullptr;
+            return {};
         case GenerationStatus::InvalidColumns:
             std::cout << "Invalid grid width.\n";
-            return nullptr;
+            return {};
         case GenerationStatus::TooManyEdges:
             std::cout << "Too many edges for this graph.\n";
-            return nullptr;
+            return {};
+        case GenerationStatus::TooLarge:
+            std::cout << "Graph is too large (at most " << max_generated_vertices << " vertices and "
+                      << max_generated_edges << " edges).\n";
+            return {};
     }
     std::cout << "Generated " << generated.graph->vertex_count() << " vertices and " << generated.graph->edge_count()
               << " edges with seed " << config.seed << ".\n";
-    return std::move(generated.graph);
+    return WrapGraph(std::move(generated.graph));
 }
 
-int ReadVertex(const ConsoleGraph& graph, const char* prompt, bool allow_all = false)
+ConsoleGraph ReadGeneratedGraph()
 {
-    if (graph.vertex_count() == 0)
-        throw std::invalid_argument("Add a vertex or create a nonempty graph first.");
+    if (ReadWeightType() == WeightType::Integer)
+        return ReadGeneratedGraph<int>();
+    return ReadGeneratedGraph<double>();
+}
+
+// Пустой Option, если в графе нет вершин (выбирать не из чего).
+template<class Weight>
+Option<int> ReadVertex(const Graph<Weight>& graph, const char* prompt, bool allow_all = false)
+{
+    if (graph.vertex_count() == 0) {
+        std::cout << "Add a vertex or create a nonempty graph first.\n";
+        return {};
+    }
 
     std::cout << prompt << (allow_all ? " ID (-1 = show all distances): " : " ID: ");
     while (true)
@@ -134,7 +211,8 @@ int ReadVertex(const ConsoleGraph& graph, const char* prompt, bool allow_all = f
     }
 }
 
-void ShowGraph(const ConsoleGraph& graph)
+template<class Weight>
+void ShowGraph(const Graph<Weight>& graph)
 {
     if (graph.vertex_count() == 0)
         std::cout << "No vertices.\n";
@@ -159,12 +237,17 @@ void ShowGraph(const ConsoleGraph& graph)
     }
 }
 
-void AddEdge(ConsoleGraph& graph)
+template<class Weight>
+void AddEdge(Graph<Weight>& graph)
 {
-    const int from = ReadVertex(graph, "Start vertex");
-    const int to = ReadVertex(graph, "End vertex");
+    const auto from = ReadVertex(graph, "Start vertex");
+    if (!from.has_value())
+        return;
+    const auto to = ReadVertex(graph, "End vertex");
+    if (!to.has_value())
+        return;
     std::cout << "Weight: ";
-    const auto result = graph.add_edge(from, to, ReadNonnegativeDouble());
+    const auto result = graph.add_edge(from.get_value(), to.get_value(), ReadWeight<Weight>());
     if (result.status != EdgeEditStatus::Success) {
         std::cout << (result.status == EdgeEditStatus::InvalidWeight ? "Invalid weight.\n" : "Vertex not found.\n");
         return;
@@ -172,7 +255,8 @@ void AddEdge(ConsoleGraph& graph)
     std::cout << "Added edge #" << result.id << ".\n";
 }
 
-void RemoveEdge(ConsoleGraph& graph)
+template<class Weight>
+void RemoveEdge(Graph<Weight>& graph)
 {
     if (graph.edge_count() == 0)
     {
@@ -188,7 +272,8 @@ void RemoveEdge(ConsoleGraph& graph)
         std::cout << "Edge #" << id << " was not found.\n";
 }
 
-void ChangeWeight(ConsoleGraph& graph)
+template<class Weight>
+void ChangeWeight(Graph<Weight>& graph)
 {
     if (graph.edge_count() == 0)
     {
@@ -204,14 +289,15 @@ void ChangeWeight(ConsoleGraph& graph)
         return;
     }
     std::cout << "Current weight: " << edge.get_value().weight << ". New weight: ";
-    if (graph.set_edge_weight(id, ReadNonnegativeDouble()) != EdgeEditStatus::Success) {
+    if (graph.set_edge_weight(id, ReadWeight<Weight>()) != EdgeEditStatus::Success) {
         std::cout << "Could not update edge weight.\n";
         return;
     }
     std::cout << "Updated edge #" << id << ".\n";
 }
 
-void PrintDistance(const ShortestPaths<double>& paths, int target)
+template<class Weight>
+void PrintDistance(const ShortestPaths<Weight>& paths, int target)
 {
     const auto distance = paths.distance(target);
     switch (distance.status)
@@ -234,10 +320,17 @@ void PrintDistance(const ShortestPaths<double>& paths, int target)
     }
 }
 
-void FindShortestPaths(const ConsoleGraph& graph)
+template<class Weight>
+void FindShortestPaths(const Graph<Weight>& graph)
 {
-    const int source = ReadVertex(graph, "Start vertex");
-    const int target = ReadVertex(graph, "Target vertex", true);
+    const auto source_choice = ReadVertex(graph, "Start vertex");
+    if (!source_choice.has_value())
+        return;
+    const auto target_choice = ReadVertex(graph, "Target vertex", true);
+    if (!target_choice.has_value())
+        return;
+    const int source = source_choice.get_value();
+    const int target = target_choice.get_value();
     std::cout << "Dijkstra version (1 = linear scan, 2 = binary heap): ";
     const bool use_scan = ReadIntInRange(1, 2) == 1;
     const auto method = use_scan ? DijkstraMethod::Scan : DijkstraMethod::Heap;
@@ -270,23 +363,24 @@ void FindShortestPaths(const ConsoleGraph& graph)
     }
 }
 
-void ColorGraph(const ConsoleGraph& graph)
+template<class Weight>
+void ColorGraph(const Graph<Weight>& graph)
 {
-    const auto* undirected = dynamic_cast<const UndirectedGraph<double>*>(&graph);
+    const auto* undirected = dynamic_cast<const UndirectedGraph<Weight>*>(&graph);
     if (!undirected) {
         std::cout << "Coloring requires an undirected graph.\n";
         return;
     }
     const auto coloring = greedy_color(*undirected);
-    if (coloring.status == ColoringStatus::SelfLoop) {
+    if (coloring.status() == ColoringStatus::SelfLoop) {
         std::cout << "A graph with a self-loop cannot be properly colored.\n";
         return;
     }
-    std::cout << "Colors used: " << coloring.color_count << '\n';
+    std::cout << "Colors used: " << coloring.color_count() << '\n';
     for (int index = 0; index < graph.vertex_count(); ++index)
     {
         const int id = graph.vertex_at(index).id;
-        std::cout << "Vertex " << id << ": color " << coloring.color(id) << '\n';
+        std::cout << "Vertex " << id << ": color " << coloring.color(id).get_value() << '\n';
     }
 }
 
@@ -294,12 +388,12 @@ void ColorGraph(const ConsoleGraph& graph)
 
 void RunConsoleMenu()
 {
-    auto graph = make_graph<double>(0, GraphKind::Directed);
+    auto graph = WrapGraph(make_graph<double>(0, GraphKind::Directed));
     campus::CampusMap campus_map;
     std::cout << std::setprecision(std::numeric_limits<double>::digits10);
     while (true)
     {
-        PrintMenu(*graph);
+        WithGraph(graph, [](auto& current) { PrintMenu(current); });
         try
         {
             switch (ReadIntInRange(0, 12))
@@ -311,42 +405,48 @@ void RunConsoleMenu()
                     std::cout << "Graph created.\n";
                     break;
                 case 2:
-                    ShowGraph(*graph);
+                    WithGraph(graph, [](auto& current) { ShowGraph(current); });
                     break;
                 case 3:
-                {
-                    const int vertex = graph->add_vertex();
-                    std::cout << "Added vertex " << vertex << ".\n";
+                    WithGraph(graph, [](auto& current) {
+                        const int vertex = current.add_vertex();
+                        std::cout << "Added vertex " << vertex << ".\n";
+                    });
                     break;
-                }
                 case 4:
-                {
-                    const int vertex = ReadVertex(*graph, "Vertex to remove");
-                    graph->remove_vertex(vertex);
-                    std::cout << "Removed vertex " << vertex << " and its incident edges.\n";
+                    WithGraph(graph, [](auto& current) {
+                        const auto choice = ReadVertex(current, "Vertex to remove");
+                        if (!choice.has_value())
+                            return;
+                        const int vertex = choice.get_value();
+                        current.remove_vertex(vertex);
+                        std::cout << "Removed vertex " << vertex << " and its incident edges.\n";
+                    });
                     break;
-                }
                 case 5:
-                    AddEdge(*graph);
+                    WithGraph(graph, [](auto& current) { AddEdge(current); });
                     break;
                 case 6:
-                    RemoveEdge(*graph);
+                    WithGraph(graph, [](auto& current) { RemoveEdge(current); });
                     break;
                 case 7:
-                    ChangeWeight(*graph);
+                    WithGraph(graph, [](auto& current) { ChangeWeight(current); });
                     break;
                 case 8:
-                    FindShortestPaths(*graph);
+                    WithGraph(graph, [](auto& current) { FindShortestPaths(current); });
                     break;
                 case 9:
                     RunCampusMenu(campus_map);
                     break;
                 case 10:
-                    if (auto generated = ReadGeneratedGraph())
+                {
+                    auto generated = ReadGeneratedGraph();
+                    if (generated.has_graph())
                         graph = std::move(generated);
                     break;
+                }
                 case 11:
-                    ColorGraph(*graph);
+                    WithGraph(graph, [](auto& current) { ColorGraph(current); });
                     break;
                 case 12:
                     RunBenchmarkMenu();
