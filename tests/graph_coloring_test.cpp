@@ -121,9 +121,43 @@ TEST(GraphColoring, ColorsByVertexIdAfterVertexRemoval)
     ExpectProperColoring(graph, coloring);
 }
 
-TEST(GraphColoring, AcceptsOnlyUndirectedGraphs)
+TEST(GraphColoring, DirectedGraphSeesIncomingNeighbors)
 {
-    using ColorFunction = decltype(&greedy_color<int, int>);
-    static_assert(std::is_invocable_v<ColorFunction, const UndirectedGraph<int>&>);
-    static_assert(!std::is_invocable_v<ColorFunction, const DirectedGraph<int>&>);
+    // У вершины 1 нет исходящих рёбер: соседа 0 она видит только по входящему ребру 0 -> 1
+    DirectedGraph<int> graph(2);
+    graph.add_edge(0, 1, 1);
+
+    const auto coloring = greedy_color(graph);
+    EXPECT_EQ(coloring.color_count(), 2);
+    ExpectProperColoring(graph, coloring);
+}
+
+TEST(GraphColoring, DirectedGraphIsColoredLikeItsUndirectedVersion)
+{
+    // Треугольник из дуг в обе стороны и одна дуга к листу: направления не влияют на результат
+    DirectedGraph<int> directed(4);
+    directed.add_edge(1, 0, 1);
+    directed.add_edge(2, 1, 1);
+    directed.add_edge(0, 2, 1);
+    directed.add_edge(3, 2, 1);
+
+    UndirectedGraph<int> undirected(4);
+    undirected.add_edge(0, 1, 1);
+    undirected.add_edge(1, 2, 1);
+    undirected.add_edge(2, 0, 1);
+    undirected.add_edge(2, 3, 1);
+
+    const auto from_directed = greedy_color(directed);
+    const auto from_undirected = greedy_color(undirected);
+    EXPECT_EQ(from_directed.color_count(), 3);
+    ExpectProperColoring(directed, from_directed);
+    for (int id = 0; id < 4; ++id)
+        EXPECT_EQ(from_directed.color(id).get_value(), from_undirected.color(id).get_value());
+}
+
+TEST(GraphColoring, ReportsSelfLoopInDirectedGraph)
+{
+    DirectedGraph<int> graph(2);
+    graph.add_edge(0, 0, 1);
+    EXPECT_EQ(greedy_color(graph).status(), ColoringStatus::SelfLoop);
 }

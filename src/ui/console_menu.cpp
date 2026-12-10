@@ -92,7 +92,7 @@ void PrintMenu(const Graph<Weight>& graph)
               << "8. Find shortest paths\n"
               << "9. Campus delivery\n"
               << "10. Generate or replace graph\n"
-              << "11. Color undirected graph\n"
+              << "11. Color graph\n"
               << "12. Benchmark Dijkstra and export CSV\n"
               << "0. Exit\n"
               << "Choice: ";
@@ -366,12 +366,7 @@ void FindShortestPaths(const Graph<Weight>& graph)
 template<class Weight>
 void ColorGraph(const Graph<Weight>& graph)
 {
-    const auto* undirected = dynamic_cast<const UndirectedGraph<Weight>*>(&graph);
-    if (!undirected) {
-        std::cout << "Coloring requires an undirected graph.\n";
-        return;
-    }
-    const auto coloring = greedy_color(*undirected);
+    const auto coloring = greedy_color(graph);
     if (coloring.status() == ColoringStatus::SelfLoop) {
         std::cout << "A graph with a self-loop cannot be properly colored.\n";
         return;

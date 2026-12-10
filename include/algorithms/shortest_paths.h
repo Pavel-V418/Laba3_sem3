@@ -1,19 +1,25 @@
 #pragma once
 
 // Результат поиска кратчайших путей: расстояния, статусы и восстановление путей по ID вершин.
-// Это публичный тип, с которым работают меню, бенчмарк и кампус.
+// Здесь реализован ответ алгоритма Дейкстры
 
 #include "graph/graph.h"
 
-enum class PathStatus { Unreachable, Finite, Overflow, UnknownVertex, UnknownSource };
+enum class PathStatus { // что мы знаем о пути до этой вершины
+    Unreachable, // пути от источника нет. Это стартовое значение у всех вершин
+    Finite, // путь найден, расстояние в distance правильное
+    Overflow, // путь есть, но длина не помещается в тип Weight
+    UnknownVertex, // спросили про ID, которого нет в графе
+    UnknownSource // объект результата пустой, т.е. Дейкстру не запускали или источник не нашёлся
+};
 
 template<class T>
-struct PathResult {
+struct PathResult { // обёртка для ответов
     PathStatus status;
     T value;
 };
 
-namespace dijkstra_detail {
+namespace dijkstra_detail { // предварительное объявление (чтобы записать в friend)
 template<class Weight, class T> class Search;
 }
 
@@ -21,11 +27,12 @@ template<class Weight>
 class ShortestPaths {
 public:
     ShortestPaths() : paths_(0) {}
-    bool has_source() const { return vertex_count() > 0; }
-    int vertex_count() const { return paths_.get_size(); }
+    bool has_source() const { return vertex_count() > 0; } // есть ли результат
+    int vertex_count() const { return paths_.get_size(); } // кол-во вершин в результате
     int vertex_id(int index) const { return paths_.get(index).id; }
+
     PathStatus status(int vertex) const {
-        const int index = vertex_index(vertex);
+        const int index = vertex_index(vertex); // id-> позиция в массиве
         if (!has_source())
             return PathStatus::UnknownSource;
         return index < 0 ? PathStatus::UnknownVertex : paths_.get(index).status;
@@ -39,30 +46,30 @@ public:
         return {path.status, path.distance};
     }
 
-    PathResult<DynamicArray<int>> path_to(int vertex) const {
+    PathResult<DynamicArray<int>> path_to(int vertex) const { // возвращает кратчайший путь от источника до вершины
         const int position = vertex_index(vertex);
         if (position < 0)
             return {has_source() ? PathStatus::UnknownVertex : PathStatus::UnknownSource, DynamicArray<int>(0)};
         const auto state = paths_.get(position).status;
-        if (state != PathStatus::Finite)
+        if (state != PathStatus::Finite) // восстанавливать нечего
             return {state, DynamicArray<int>(0)};
 
         int length = 0;
-        for (int current = position; current != -1; current = paths_.get(current).parent)
+        for (int current = position; current != -1; current = paths_.get(current).parent) // пока не дошли до источника (у него нет родителя)
             ++length;
 
         PathResult<DynamicArray<int>> result{PathStatus::Finite, DynamicArray<int>(length)};
         int current = position;
-        for (int index = length - 1; index >= 0; --index) {
-            const auto& step = paths_.get(current);
-            result.value.set(step.id, index);
+        for (int index = length - 1; index >= 0; --index) { // от низа к началу
+            const auto& step = paths_.get(current); // ссылка на запись текущей вершины
+            result.value.set(step.id, index); // кладём её id
             current = step.parent;
         }
         return result;
     }
 
 private:
-    template<class W, class T> friend class dijkstra_detail::Search;
+    template<class W, class T> friend class dijkstra_detail::Search; // Search должен писать в приватный paths_
 
     struct Path {
         int id = -1;
@@ -72,7 +79,7 @@ private:
     };
 
     template<class T>
-    explicit ShortestPaths(const Graph<Weight, T>& graph) : paths_(graph.vertex_count()) {
+    explicit ShortestPaths(const Graph<Weight, T>& graph) : paths_(graph.vertex_count()) { // загатовка результата под дейкстру
         for (int index = 0; index < vertex_count(); ++index)
             paths_.get(index).id = graph.vertex_at(index).id;
     }
@@ -83,5 +90,5 @@ private:
         });
     }
 
-    DynamicArray<Path> paths_;
+    DynamicArray<Path> paths_; // массив записей вершин
 };
