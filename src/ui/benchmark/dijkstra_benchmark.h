@@ -1,12 +1,11 @@
 #pragma once
 
-#include <cstdint>
 #include <limits>
 #include <stdexcept>
 
 #include "algorithms/dijkstra.h"
-#include "benchmark/timer.h"
-#include "generator/graph_generator.h"
+#include "ui/benchmark/timer.h"
+#include "ui/generator/graph_generator.h"
 
 enum class GraphDensity { Sparse, Dense };
 
@@ -15,7 +14,7 @@ struct DijkstraBenchmarkConfig {
     int max_vertices = 1000;
     int vertex_step = 300;
     int repetitions = 5;
-    std::uint64_t seed = 42;
+    long long seed = 42;
 };
 
 struct BenchmarkTiming {
@@ -29,7 +28,7 @@ struct DijkstraBenchmarkRow {
     GraphDensity density;
     int vertices;
     int edges;
-    std::uint64_t seed;
+    long long seed;
     int source;
     int reachable_vertices;
     DijkstraMethod method;
@@ -46,9 +45,9 @@ struct BenchmarkResult {
 
 namespace dijkstra_benchmark_detail {
 
-inline std::uint64_t edge_count(int vertices, GraphKind kind, GraphDensity density)
+inline long long edge_count(int vertices, GraphKind kind, GraphDensity density)
 {
-    const auto count = static_cast<std::uint64_t>(vertices);
+    const auto count = static_cast<long long>(vertices);
     const auto possible = count * (count - 1) / (kind == GraphKind::Directed ? 1 : 2);
     const auto dense_edges = (possible + 1) / 2;
     const auto sparse_limit = dense_edges == 0 ? 0 : dense_edges - 1;
@@ -169,7 +168,7 @@ inline BenchmarkResult run_dijkstra_benchmark(const DijkstraBenchmarkConfig& con
     // Самый большой граф замера должен укладываться в пределы генератора.
     if (largest > max_generated_vertices ||
         dijkstra_benchmark_detail::edge_count(largest, GraphKind::Directed, GraphDensity::Dense) >
-            static_cast<std::uint64_t>(max_generated_edges))
+            static_cast<long long>(max_generated_edges))
         return {BenchmarkStatus::TooManyEdges, {}};
 
     constexpr GraphKind kinds[] = {GraphKind::Directed, GraphKind::Undirected};

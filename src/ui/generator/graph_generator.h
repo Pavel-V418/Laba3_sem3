@@ -1,8 +1,6 @@
 #pragma once
 
 #include <cmath>
-#include <cstddef>
-#include <cstdint>
 #include <limits>
 #include <memory>
 #include <random>
@@ -11,8 +9,13 @@
 #include <type_traits>
 
 #include "graph/graph.h"
+#include "ui/dictionary/hash_table.h" // хеш-таблица из ЛР2
 
-enum class GraphTopology { Random, Grid, Tree };
+enum class GraphTopology { // форма графа
+    Random,
+    Grid, // решётка
+    Tree // случ дерево
+};
 
 enum class GenerationStatus {
     Success, InvalidVertexCount, InvalidWeights, InvalidEdgeCount, InvalidColumns, TooManyEdges,
@@ -32,6 +35,8 @@ struct GenerationResult {
 // Диапазон весов задаётся числами double для любого типа веса.
 // Для целого типа веса границы должны быть целыми, вес выбирается из [min_weight, max_weight] включительно.
 // Для вещественного — из [min_weight, max_weight).
+
+// все параметры запроса
 struct GraphGenerationConfig {
     GraphTopology topology = GraphTopology::Random;
     GraphKind kind = GraphKind::Undirected;
@@ -40,70 +45,35 @@ struct GraphGenerationConfig {
     int grid_columns = 1;
     double min_weight = 1.0;
     double max_weight = 1.0;
-    std::uint64_t seed = 0;
+    long long seed = 0;
 };
 
-namespace graph_generator_detail {
+namespace graph_generator_detail { // нужна для Random
 
-using Rank = std::uint64_t;
+// Номер ребра среди всех возможных. Для 10^6 вершин их около 10^12 — в int не помещается, поэтому long long.
+using Rank = long long;
 
-inline Rank possible_edges(int vertices, GraphKind kind)
-{
+inline Rank possible_edges(int vertices, GraphKind kind){ // сколько рёбер возможно
     if (vertices < 2)
         return 0;
     const Rank ordered_pairs = static_cast<Rank>(vertices) * (vertices - 1);
     return kind == GraphKind::Directed ? ordered_pairs : ordered_pairs / 2;
 }
 
-// Храним выбранные номера рёбер в хеш-таблице. На каждую занятую ячейку предусмотрена хотя бы одна свободная.
-class RankSet {
-public:
-    explicit RankSet(Rank count)
-        : capacity_(static_cast<std::size_t>(2 * count + 1)),
-          slots_(std::make_unique<Rank[]>(capacity_)) {}
-
-    bool insert(Rank rank)
-    {
-        auto& slot = slots_[position(rank)];
-        if (slot != 0)
-            return false;
-        slot = rank + 1; // Ноль обозначает свободную ячейку.
-        return true;
-    }
-
-    bool contains(Rank rank) const { return slots_[position(rank)] != 0; }
-
-private:
-    std::size_t position(Rank rank) const
-    {
-        Rank hash = rank;
-        hash = (hash ^ (hash >> 30)) * 0xbf58476d1ce4e5b9ULL;
-        hash = (hash ^ (hash >> 27)) * 0x94d049bb133111ebULL;
-        hash ^= hash >> 31;
-        auto slot = static_cast<std::size_t>(hash % capacity_);
-        while (slots_[slot] != 0 && slots_[slot] != rank + 1)
-            slot = (slot + 1 == capacity_) ? 0 : slot + 1;
-        return slot;
-    }
-
-    std::size_t capacity_;
-    std::unique_ptr<Rank[]> slots_;
-};
+// Множество уже выбранных номеров рёбер — хеш-таблица из ЛР2 (ключ — номер ребра, значение не используется).
+using RankSet = HashTable<Rank, bool>;
 
 struct VertexPair {
     int from;
     int to;
 };
 
-inline Rank undirected_prefix(int vertex)
-{
+inline Rank undirected_prefix(int vertex){
     return static_cast<Rank>(vertex) * (vertex - 1) / 2;
 }
 
-inline VertexPair endpoints(Rank rank, int vertices, GraphKind kind)
-{
-    if (kind == GraphKind::Directed)
-    {
+inline VertexPair endpoints(Rank rank, int vertices, GraphKind kind){
+    if (kind == GraphKind::Directed){
         const auto width = static_cast<Rank>(vertices - 1);
         const int from = static_cast<int>(rank / width);
         const int offset = static_cast<int>(rank % width);
@@ -114,8 +84,7 @@ inline VertexPair endpoints(Rank rank, int vertices, GraphKind kind)
     // Номера неориентированных рёбер сгруппированы по большему номеру вершины.
     int low = 1;
     int high = vertices;
-    while (high - low > 1)
-    {
+    while (high - low > 1){
         const int middle = low + (high - low) / 2;
         if (undirected_prefix(middle) <= rank)
             low = middle;
@@ -126,23 +95,21 @@ inline VertexPair endpoints(Rank rank, int vertices, GraphKind kind)
 }
 
 template<class AddEdge>
-void add_random_edges(const GraphGenerationConfig& config, std::mt19937_64& random, AddEdge add_edge)
-{
+void add_random_edges(const GraphGenerationConfig& config, std::mt19937_64& random, AddEdge add_edge){
     const Rank population = possible_edges(config.vertices, config.kind);
     const Rank requested = static_cast<Rank>(config.random_edges);
     const bool sample_exclusions = requested > population / 2;
     const Rank sample_size = sample_exclusions ? population - requested : requested;
-    RankSet sample(sample_size);
+    // Ёмкость сразу больше числа элементов: таблица не будет расширяться по ходу выбора
+    RankSet sample(static_cast<int>(sample_size) + 1);
 
     // Алгоритм Флойда выбирает ровно sample_size различных номеров рёбер.
     for (Rank last = population - sample_size; last < population; ++last)
     {
         Rank selected = std::uniform_int_distribution<Rank>(0, last)(random);
-        if (!sample.insert(selected))
-        {
+        if (sample.contains_key(selected)) // такой номер уже выбран — берём last (его точно ещё нет)
             selected = last;
-            sample.insert(selected);
-        }
+        sample.add(selected, true);
         if (!sample_exclusions)
         {
             const auto pair = endpoints(selected, config.vertices, config.kind);
@@ -154,7 +121,7 @@ void add_random_edges(const GraphGenerationConfig& config, std::mt19937_64& rand
     {
         for (Rank rank = 0; rank < population; ++rank)
         {
-            if (!sample.contains(rank))
+            if (!sample.contains_key(rank))
             {
                 const auto pair = endpoints(rank, config.vertices, config.kind);
                 add_edge(pair.from, pair.to);
@@ -182,7 +149,7 @@ bool weights_fit(const GraphGenerationConfig& config)
 template<class Weight>
 class WeightSource {
 public:
-    WeightSource(const GraphGenerationConfig& config, std::uint64_t seed)
+    WeightSource(const GraphGenerationConfig& config, long long seed)
         : random_(seed),
           min_(static_cast<Weight>(config.min_weight)),
           max_(static_cast<Weight>(config.max_weight)) {}

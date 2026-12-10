@@ -6,7 +6,6 @@
 
 #include <charconv>
 #include <cmath>
-#include <cstdint>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -80,15 +79,15 @@ inline int ReadIntInRange(int low, int high)
     }
 }
 
-inline std::uint64_t ReadUInt64()
+inline long long ReadNonnegativeLongLong()
 {
     while (true)
     {
         const auto text = Trim(ReadLine());
-        std::uint64_t value = 0;
+        long long value = 0;
         const char* end = text.data() + text.size();
         const auto result = std::from_chars(text.data(), end, value);
-        if (result.ec == std::errc{} && result.ptr == end)
+        if (result.ec == std::errc{} && result.ptr == end && value >= 0)
             return value;
 
         std::cout << "Invalid input. Enter a nonnegative integer: ";

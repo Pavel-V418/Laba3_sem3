@@ -3,7 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "algorithms/dijkstra.h"
-#include "generator/graph_generator.h"
+#include "ui/generator/graph_generator.h"
 
 TEST(GraphGenerator, RandomGraphsHaveExactlyTheRequestedDistinctEdges)
 {

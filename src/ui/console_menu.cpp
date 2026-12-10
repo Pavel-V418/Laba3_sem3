@@ -9,7 +9,7 @@
 #include "algorithms/dijkstra.h"
 #include "algorithms/graph_coloring.h"
 #include "campus/delivery.h"
-#include "generator/graph_generator.h"
+#include "ui/generator/graph_generator.h"
 #include "ui/benchmark_menu.h"
 #include "ui/campus_menu.h"
 #include "ui/console_input.h"
@@ -156,7 +156,7 @@ ConsoleGraph ReadGeneratedGraph()
     config.max_weight = static_cast<double>(max_weight);
 
     std::cout << "Seed (nonnegative integer): ";
-    config.seed = ReadUInt64();
+    config.seed = ReadNonnegativeLongLong();
     auto generated = generate_graph<Weight>(config);
     switch (generated.status) {
         case GenerationStatus::Success: break;

@@ -49,14 +49,13 @@ void run_action(HWND window, WindowState& state, int action)
 
 void cycle_focus(WindowState& state, bool backward)
 {
-    const int count = ControlCount + state.session.passages().get_size();
-    int position = state.focused >= passage_action
-        ? ControlCount + state.focused - passage_action : state.focused;
+    const int count = action_count(state.session);
+    int position = position_of_action(state.session, state.focused);
     if (position == no_action)
         position = backward ? count - 1 : 0;
     else
         position = (position + (backward ? count - 1 : 1)) % count;
-    state.focused = position < ControlCount ? position : passage_action + position - ControlCount;
+    state.focused = action_at_position(state.session, position);
 }
 
 void render(HWND window, HDC target, const WindowState& state)
@@ -99,7 +98,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         case WM_GETMINMAXINFO:
         {
             auto* limits = reinterpret_cast<MINMAXINFO*>(lparam);
-            limits->ptMinTrackSize = {760, 500};
+            limits->ptMinTrackSize = {900, 560};
             return 0;
         }
         case WM_PAINT:
@@ -185,8 +184,8 @@ int run_window(HINSTANCE instance, int show)
 
     RECT work_area{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work_area, 0);
-    const int width = std::min<LONG>(1230, work_area.right - work_area.left);
-    const int height = std::min<LONG>(810, work_area.bottom - work_area.top);
+    const int width = std::min<LONG>(canvas_width + 30, work_area.right - work_area.left);
+    const int height = std::min<LONG>(canvas_height + 50, work_area.bottom - work_area.top);
     const int x = work_area.left + (work_area.right - work_area.left - width) / 2;
     const int y = work_area.top + (work_area.bottom - work_area.top - height) / 2;
     const HWND window = CreateWindowExW(0, class_name, L"Доставка по кампусу", WS_OVERLAPPEDWINDOW,

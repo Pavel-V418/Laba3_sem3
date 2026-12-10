@@ -6,7 +6,7 @@
 #include <locale>
 #include <string>
 
-#include "benchmark/dijkstra_benchmark.h"
+#include "ui/benchmark/dijkstra_benchmark.h"
 #include "ui/console_input.h"
 
 namespace {
@@ -56,7 +56,7 @@ void RunBenchmarkMenu()
     std::cout << "Measured runs per algorithm [5]: ";
     config.repetitions = ReadIntOrDefault(config.repetitions);
     std::cout << "Seed (nonnegative integer, e.g. 42): ";
-    config.seed = ReadUInt64();
+    config.seed = ReadNonnegativeLongLong();
     std::cout << "CSV output path [dijkstra_benchmark.csv] (overwrites the specified file): ";
     std::string path = Trim(ReadLine());
     if (path.empty())

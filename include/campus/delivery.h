@@ -6,7 +6,13 @@
 
 namespace campus {
 
-enum PlaceId { DispatchA, DispatchB, Passage, Library, BuildingB, Workshop, PlaceCount };
+// Места кампуса. Номер места совпадает с ID вершины графа.
+enum PlaceId {
+    DispatchA, DispatchB, DispatchC,                        // пункты отправки
+    Passage, Parking, Library, Square, Bridge, Alley,       // перекрёстки
+    BuildingB, Workshop, Canteen, Dormitory, SportsHall,    // получатели
+    PlaceCount
+};
 enum class PlaceKind { Dispatch, Junction, Destination };
 
 struct Place {
@@ -17,10 +23,18 @@ struct Place {
 inline constexpr Place places[PlaceCount] = {
     {"Dispatch A", PlaceKind::Dispatch},
     {"Dispatch B", PlaceKind::Dispatch},
+    {"Dispatch C", PlaceKind::Dispatch},
     {"Central Passage", PlaceKind::Junction},
+    {"Parking", PlaceKind::Junction},
     {"Library", PlaceKind::Junction},
+    {"Main Square", PlaceKind::Junction},
+    {"Bridge", PlaceKind::Junction},
+    {"Alley", PlaceKind::Junction},
     {"Building B", PlaceKind::Destination},
-    {"Workshop", PlaceKind::Destination}
+    {"Workshop", PlaceKind::Destination},
+    {"Canteen", PlaceKind::Destination},
+    {"Dormitory", PlaceKind::Destination},
+    {"Sports Hall", PlaceKind::Destination}
 };
 
 inline bool is_destination(int vertex)
@@ -32,7 +46,7 @@ enum class DeliveryStatus { Ready, NoRoute, InvalidDestination };
 
 struct DeliveryPlan {
     DeliveryStatus status = DeliveryStatus::NoRoute;
-    int dispatch = -1;
+    int dispatch = -1; // откуда везём: выбранный пункт отправки или начало маршрута
     int minutes = 0;
     DynamicArray<int> route{0};
 
@@ -92,6 +106,19 @@ public:
         return {DeliveryStatus::Ready, best_dispatch, best_minutes, route};
     }
 
+    // Маршрут между двумя любыми местами: обычный запуск Дейкстры от начала маршрута.
+    DeliveryPlan plan_route(int from, int to, DijkstraMethod method) const
+    {
+        if (from < 0 || from >= PlaceCount || to < 0 || to >= PlaceCount)
+            return {DeliveryStatus::InvalidDestination};
+
+        const auto paths = dijkstra(graph_, from, method);
+        const auto distance = paths.distance(to);
+        if (distance.status != PathStatus::Finite)
+            return {};
+        return {DeliveryStatus::Ready, from, distance.value, paths.path_to(to).value};
+    }
+
 private:
     static void add_passage(Graph<int>& graph, int from, int to, int minutes)
     {
@@ -99,17 +126,39 @@ private:
             throw std::logic_error("Invalid passage in campus map");
     }
 
+    // Два направления одного прохода — два отдельных ребра (у каждого свой ID, его можно закрыть отдельно).
+    static void add_two_way(Graph<int>& graph, int first, int second, int minutes)
+    {
+        add_passage(graph, first, second, minutes);
+        add_passage(graph, second, first, minutes);
+    }
+
+    // ID рёбер выдаются по порядку добавления, начиная с 1.
     static DirectedGraph<int> make_demo_graph()
     {
         DirectedGraph<int> graph(PlaceCount);
-        add_passage(graph, DispatchA, Passage, 3);
-        add_passage(graph, Passage, BuildingB, 4);
-        add_passage(graph, DispatchB, Library, 5);
-        add_passage(graph, Library, BuildingB, 5);
-        // Проход открыт в обе стороны. Каждому направлению соответствует отдельный идентификатор ребра.
-        add_passage(graph, Library, Workshop, 3);
-        add_passage(graph, Workshop, Library, 3);
-        add_passage(graph, Passage, Workshop, 8);
+        add_passage(graph, DispatchA, Passage, 3);    // #1
+        add_passage(graph, Passage, BuildingB, 4);    // #2
+        add_passage(graph, DispatchA, Parking, 2);    // #3
+        add_two_way(graph, Parking, Workshop, 3);     // #4, #5
+        add_passage(graph, Passage, Workshop, 6);     // #6
+        add_two_way(graph, Workshop, Library, 3);     // #7, #8
+        add_passage(graph, Library, Square, 4);       // #9
+        add_passage(graph, Passage, Square, 6);       // #10
+        add_passage(graph, Square, BuildingB, 3);     // #11
+        add_passage(graph, DispatchB, Library, 5);    // #12
+        add_passage(graph, DispatchB, Bridge, 4);     // #13
+        add_two_way(graph, Bridge, Square, 4);        // #14, #15
+        add_passage(graph, Bridge, SportsHall, 3);    // #16
+        add_passage(graph, Bridge, Canteen, 5);       // #17
+        add_passage(graph, Square, Canteen, 4);       // #18
+        add_two_way(graph, Canteen, Alley, 2);        // #19, #20
+        add_passage(graph, BuildingB, Alley, 3);      // #21
+        add_passage(graph, DispatchC, Alley, 4);      // #22
+        add_passage(graph, DispatchC, Dormitory, 6);  // #23
+        add_passage(graph, Alley, Dormitory, 3);      // #24
+        add_two_way(graph, Dormitory, SportsHall, 4); // #25, #26
+        add_passage(graph, Canteen, Dormitory, 3);    // #27
         return graph;
     }
 

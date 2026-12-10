@@ -18,6 +18,16 @@ add_executable(Laba3_sem3
     src/ui/console_input.h
     src/ui/console_menu.h
     src/ui/console_menu.cpp
+    src/ui/generator/graph_generator.h
+    src/ui/benchmark/dijkstra_benchmark.h
+    src/ui/benchmark/timer.h
+    src/ui/dictionary/hash_table.h
+    src/ui/dictionary/i_dictionary.h
+    src/ui/dictionary/i_iterator.h
+    src/ui/hash/hash_functions.h
+    src/ui/common/pair.h
+    src/ui/common/exception.h
+    src/ui/common/composite_key.h
 )
 target_include_directories(Laba3_sem3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(Laba3_sem3 PRIVATE laba3_core)
@@ -77,6 +87,8 @@ if (LABA3_BUILD_TESTS)
         tests/dijkstra_benchmark_test.cpp
     )
     target_link_libraries(laba3_tests PRIVATE laba3_core GTest::gtest_main)
+    # Генератор, бенчмарк и хеш-таблица ЛР2 лежат в src/ui, тесты подключают их оттуда
+    target_include_directories(laba3_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
     include(GoogleTest)
     gtest_discover_tests(laba3_tests)
