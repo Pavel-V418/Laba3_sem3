@@ -1,7 +1,7 @@
 #include <limits>
 #include <random>
 #include <gtest/gtest.h>
-#include "algorithms/dijkstra.h"
+#include "algorithms/dijkstra.hpp"
 
 TEST(DijkstraHeap, ImprovesAQueuedVertexAndRestoresPath) {
     DirectedGraph<double> graph(5);

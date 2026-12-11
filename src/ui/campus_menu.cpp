@@ -1,10 +1,10 @@
-#include "ui/campus_menu.h"
+#include "ui/campus_menu.hpp"
 
 #include <iostream>
 #include <limits>
 
-#include "campus/delivery.h"
-#include "ui/console_input.h"
+#include "campus/delivery.hpp"
+#include "ui/console_input.hpp"
 
 namespace {
 

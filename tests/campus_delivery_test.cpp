@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
-#include "campus/delivery.h"
-#include "campus/delivery_session.h"
+#include "campus/delivery.hpp"
+#include "campus/delivery_session.hpp"
 
 namespace {
 

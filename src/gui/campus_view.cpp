@@ -1,4 +1,4 @@
-#include "campus_view.h"
+#include "campus_view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +21,13 @@ const Color teal_tint(0xffe3f3eb);
 const Color rust(0xffa43f2d);
 const Color rust_tint(0xffffece7);
 const Color focus_ring(0xff284f9b);
+// Цвета пошагового показа Дейкстры
+const Color settled_ink(0xff2f5d9e);   // место закрыто: время окончательное
+const Color settled_tint(0xffdde8f7);
+const Color queue_ink(0xffb26a00);     // место в очереди: путь найден, но может улучшиться
+const Color queue_tint(0xfffff0d2);
+const Color improved_edge(0xff1f9d55); // проверенный проход улучшил путь
+const Color rejected_edge(0xffc0392b); // проверенный проход не улучшил путь
 
 // Центры мест на карте (порядок как в campus::PlaceId). Сетка: 5 столбцов через 220, 4 ряда через 160.
 const PointF points[campus::PlaceCount] = {
@@ -58,7 +65,11 @@ const RectF controls[ControlCount] = {
     {950, 141, 158, 36},  // Reset
     {1172, 200, 232, 40}, // SourceField
     {1172, 274, 298, 40}, // DestinationField
-    {1412, 200, 58, 40}   // NearestDispatch
+    {1412, 200, 58, 40},  // NearestDispatch
+    {1080, 922, 52, 44},  // StepBack
+    {1140, 922, 132, 44}, // PlayPause
+    {1280, 922, 52, 44},  // StepForward
+    {1340, 922, 130, 44}  // ShowResult
 };
 
 RectF node_box(int vertex)
@@ -276,6 +287,37 @@ bool on_route(const campus::DeliverySession& session, int vertex)
     return false;
 }
 
+// Идёт ли сейчас пошаговый показ (результат ещё не показан)
+bool searching(const campus::DeliverySession& session, const Animation& animation)
+{
+    return session.trace().size() > 0 && animation.shown < session.trace().size();
+}
+
+// Индекс открытого прохода, по которому Дейкстра прошла from -> to.
+// Если поиск шёл по развёрнутой карте, на настоящей карте это проход to -> from.
+int passage_of(const campus::DeliverySession& session, int from, int to)
+{
+    if (session.trace().reversed())
+        std::swap(from, to);
+    for (int index = 0; index < session.passages().get_size(); ++index)
+    {
+        const auto& edge = session.passages().get(index);
+        if (edge.from == from && edge.to == to && !session.is_closed(index))
+            return index;
+    }
+    return -1;
+}
+
+std::wstring quoted(int place)
+{
+    return L"«" + std::wstring(labels[place]) + L"»";
+}
+
+std::wstring minutes(int value)
+{
+    return std::to_wstring(value) + L" мин";
+}
+
 void paint_header(Graphics& graphics)
 {
     rounded(graphics, {32, 32, 52, 52}, 14, teal);
@@ -290,19 +332,55 @@ void paint_header(Graphics& graphics)
     text(graphics, L"Учебная карта", {1312, 45, 180, 29}, 14, teal, true, true);
 }
 
-void paint_passages(Graphics& graphics, const campus::DeliverySession& session, int hovered, int focused)
+void paint_passages(Graphics& graphics, const campus::DeliverySession& session, const Animation& animation,
+                    const campus::SearchSnapshot& snapshot, int hovered, int focused)
 {
     const int count = session.passages().get_size();
+    const bool search = searching(session, animation);
+    // Пока идёт показ, итоговый маршрут не выделяем: его ещё "не нашли"
+    const auto on_final_route = [&](int index) { return !search && session.is_on_route(index); };
+
+    int current = -1; // проход, который проверяется на текущем шаге
+    bool current_improved = false;
+    if (search)
+    {
+        // Лучшие известные пути: подложка под проходами, по которым сейчас дошли до мест
+        for (int place = 0; place < campus::PlaceCount; ++place)
+        {
+            const int parent = snapshot.parent.get(place);
+            const int index = parent < 0 ? -1 : passage_of(session, parent, place);
+            if (index >= 0)
+            {
+                const auto shape = geometry(session, index);
+                line(graphics, shape.start, shape.end, snapshot.settled.get(place) ? settled_tint : queue_tint, 12);
+            }
+        }
+        if (animation.shown > 0)
+        {
+            const auto& step = session.trace().step(animation.shown - 1);
+            if (step.kind == campus::SearchStepKind::Relax)
+            {
+                current = passage_of(session, step.from, step.to);
+                current_improved = step.improved;
+            }
+        }
+    }
+
     for (int index = 0; index < count; ++index)
     {
         const auto shape = geometry(session, index);
-        if (session.is_on_route(index))
+        if (on_final_route(index))
             line(graphics, shape.start, shape.end, Color(0xffc7e9dc), 12);
     }
     for (int index = 0; index < count; ++index)
     {
         const bool closed = session.is_closed(index);
-        const bool selected = session.is_on_route(index);
+        const bool selected = on_final_route(index);
+        if (index == current)
+        {
+            arrow(graphics, geometry(session, index), current_improved ? improved_edge : rejected_edge, 4.5f, false);
+            continue;
+        }
         const bool hovered_edge = hovered == passage_action + index;
         const Color color = closed ? rust : selected || hovered_edge ? teal : quiet_edge;
         arrow(graphics, geometry(session, index), color, selected ? 4 : 2.2f, closed);
@@ -312,7 +390,7 @@ void paint_passages(Graphics& graphics, const campus::DeliverySession& session, 
         const auto& edge = session.passages().get(index);
         const auto shape = geometry(session, index);
         const bool closed = session.is_closed(index);
-        const bool selected = session.is_on_route(index);
+        const bool selected = on_final_route(index);
         const bool highlighted = hovered == passage_action + index || focused == passage_action + index;
         const Color fill = closed ? rust_tint : selected ? teal : hovered == passage_action + index ? teal_tint : paper;
         const Color outline = focused == passage_action + index ? focus_ring
@@ -323,9 +401,84 @@ void paint_passages(Graphics& graphics, const campus::DeliverySession& session, 
     }
 }
 
-void paint_node(Graphics& graphics, const campus::DeliverySession& session, int vertex,
-                int hovered, int focused)
+// Метка над местом: откуда или куда везём
+void place_tag(Graphics& graphics, int vertex, bool is_start, bool is_finish)
 {
+    const PointF p = points[vertex];
+    const RectF box = node_box(vertex);
+    const wchar_t* tag = is_start && is_finish ? L"Откуда и куда" : is_start ? L"Откуда" : L"Куда";
+    const float width = is_start && is_finish ? 104.0f : 64.0f;
+    const RectF bounds(p.X - width / 2, box.Y - 27, width, 20);
+    rounded(graphics, bounds, 10, is_finish && !is_start ? rust : ink);
+    text(graphics, tag, bounds, 11, paper, true, true);
+}
+
+void distance_badge(Graphics& graphics, const campus::SearchSnapshot& snapshot, int vertex);
+
+// Место во время показа: цвет по состоянию в алгоритме (закрыто / в очереди / ещё не найдено)
+void paint_search_node(Graphics& graphics, const campus::DeliverySession& session, const Animation& animation,
+                       const campus::SearchSnapshot& snapshot, int vertex, int hovered, int focused)
+{
+    const int action = place_action + vertex;
+    const bool nearest = session.source() == campus::DeliverySession::nearest_dispatch;
+    const bool is_start = !nearest && vertex == session.source();
+    const bool is_finish = vertex == session.destination();
+    const bool interactive = hovered == action || focused == action;
+    const bool settled = snapshot.settled.get(vertex);
+    const bool queued = snapshot.reached.get(vertex) && !settled;
+
+    // Место, которое сейчас закрыли (последний показанный шаг)
+    bool current = false;
+    if (animation.shown > 0)
+    {
+        const auto& step = session.trace().step(animation.shown - 1);
+        current = step.from == vertex;
+    }
+
+    const RectF box = node_box(vertex);
+    if (current || interactive)
+    {
+        const RectF halo(box.X - 6, box.Y - 6, box.Width + 12, box.Height + 12);
+        rounded(graphics, halo, 15, current ? queue_tint : teal_tint,
+                focused == action ? focus_ring : current ? queue_ink : teal_tint, 2.5f);
+    }
+    const Color fill = settled ? settled_tint : queued ? queue_tint : paper;
+    const Color outline = settled ? settled_ink : queued ? queue_ink : interactive ? teal : quiet_edge;
+    rounded(graphics, box, 10, fill, outline, settled || queued || interactive ? 2 : 1.3f);
+
+    const PointF p = points[vertex];
+    kind_icon(graphics, {p.X - 48, p.Y}, campus::places[vertex].kind, settled ? settled_ink : teal);
+    text(graphics, labels[vertex], {p.X - 36, p.Y - 12, 98, 24}, 13, ink, true, true);
+    if (is_start || is_finish)
+        place_tag(graphics, vertex, is_start, is_finish);
+    distance_badge(graphics, snapshot, vertex);
+}
+
+// Время до места на текущем шаге показа: плашка под местом
+void distance_badge(Graphics& graphics, const campus::SearchSnapshot& snapshot, int vertex)
+{
+    const RectF box = node_box(vertex);
+    const RectF bounds(box.X + box.Width / 2 - 30, box.GetBottom() + 3, 60, 18);
+    if (!snapshot.reached.get(vertex))
+    {
+        rounded(graphics, bounds, 9, paper, border);
+        text(graphics, L"∞", bounds, 12, muted, true, true);
+        return;
+    }
+    const bool settled = snapshot.settled.get(vertex);
+    rounded(graphics, bounds, 9, settled ? settled_ink : queue_tint, settled ? settled_ink : queue_ink);
+    text(graphics, minutes(snapshot.distance.get(vertex)), bounds, 12, settled ? paper : queue_ink, true, true);
+}
+
+void paint_node(Graphics& graphics, const campus::DeliverySession& session, const Animation& animation,
+                const campus::SearchSnapshot& snapshot, int vertex, int hovered, int focused)
+{
+    if (searching(session, animation))
+    {
+        paint_search_node(graphics, session, animation, snapshot, vertex, hovered, focused);
+        return;
+    }
+
     const auto kind = campus::places[vertex].kind;
     const int action = place_action + vertex;
     const bool is_start = vertex == session.plan().dispatch ||
@@ -352,16 +505,11 @@ void paint_node(Graphics& graphics, const campus::DeliverySession& session, int 
 
     // Метка над местом: откуда или куда везём
     if (emphasized)
-    {
-        const wchar_t* tag = is_start && is_finish ? L"Откуда и куда" : is_start ? L"Откуда" : L"Куда";
-        const float width = is_start && is_finish ? 104.0f : 64.0f;
-        const RectF bounds(p.X - width / 2, box.Y - 27, width, 20);
-        rounded(graphics, bounds, 10, is_finish && !is_start ? rust : ink);
-        text(graphics, tag, bounds, 11, paper, true, true);
-    }
+        place_tag(graphics, vertex, is_start, is_finish);
 }
 
-void paint_map(Graphics& graphics, const campus::DeliverySession& session, int hovered, int focused)
+void paint_map(Graphics& graphics, const campus::DeliverySession& session, const Animation& animation,
+               const campus::SearchSnapshot& snapshot, int hovered, int focused)
 {
     rounded(graphics, {32, 114, 1098, 772}, 18, paper, border);
     text(graphics, L"Карта кампуса", {54, 135, 340, 34}, 23, ink, true);
@@ -380,9 +528,9 @@ void paint_map(Graphics& graphics, const campus::DeliverySession& session, int h
         for (int x = 68; x < 1103; x += 17)
             graphics.FillEllipse(&grid, static_cast<float>(x), static_cast<float>(y), 2.0f, 2.0f);
     }
-    paint_passages(graphics, session, hovered, focused);
+    paint_passages(graphics, session, animation, snapshot, hovered, focused);
     for (int vertex = 0; vertex < campus::PlaceCount; ++vertex)
-        paint_node(graphics, session, vertex, hovered, focused);
+        paint_node(graphics, session, animation, snapshot, vertex, hovered, focused);
 
     // Легенда
     line(graphics, {56, 846}, {79, 846}, teal, 4);
@@ -417,12 +565,15 @@ void paint_settings(Graphics& graphics, const campus::DeliverySession& session, 
     const bool nearest = session.source() == campus::DeliverySession::nearest_dispatch;
     text(graphics, session.choosing_source() ? L"Откуда  · выберите на карте" : L"Откуда",
          {1172, 176, 298, 23}, 14, session.choosing_source() ? teal : muted, true);
-    field(graphics, SourceField, nearest ? L"Ближайший пункт" : labels[session.source()],
+    const bool no_source = session.source() == campus::DeliverySession::no_place;
+    const bool no_destination = session.destination() == campus::DeliverySession::no_place;
+    field(graphics, SourceField, nearest ? L"Ближайший пункт" : no_source ? L"Не выбрано" : labels[session.source()],
           session.choosing_source(), hovered, focused);
     button(graphics, controls[NearestDispatch], NearestDispatch, L"Авто", nearest, hovered, focused);
     text(graphics, !session.choosing_source() ? L"Куда  · выберите на карте" : L"Куда",
          {1172, 250, 298, 23}, 14, !session.choosing_source() ? teal : muted, true);
-    field(graphics, DestinationField, labels[session.destination()], !session.choosing_source(), hovered, focused);
+    field(graphics, DestinationField, no_destination ? L"Не выбрано" : labels[session.destination()],
+          !session.choosing_source(), hovered, focused);
 
     text(graphics, L"Срок доставки", {1172, 346, 298, 23}, 14, muted, true);
     rounded(graphics, {1222, 374, 198, 42}, 9, map_background);
@@ -434,10 +585,26 @@ void paint_settings(Graphics& graphics, const campus::DeliverySession& session, 
     button(graphics, controls[Heap], Heap, L"С кучей", session.method() == DijkstraMethod::Heap, hovered, focused);
 }
 
-void paint_result(Graphics& graphics, const campus::DeliverySession& session)
+void paint_result(Graphics& graphics, const campus::DeliverySession& session, const Animation& animation)
 {
     rounded(graphics, {1150, 540, 342, 346}, 18, paper, border);
     text(graphics, L"Результат", {1172, 558, 162, 34}, 23, ink, true);
+    if (!session.has_selection())
+    {
+        text(graphics, L"Места не выбраны", {1172, 620, 298, 35}, 24, ink, true);
+        text(graphics, L"Нажмите на карте место, откуда везём,", {1172, 663, 298, 24}, 13, muted);
+        text(graphics, L"затем место, куда. Можно выбрать «Авто»:", {1172, 687, 298, 24}, 13, muted);
+        text(graphics, L"тогда везём из ближайшего пункта.", {1172, 711, 298, 24}, 13, muted);
+        return;
+    }
+    if (searching(session, animation))
+    {
+        text(graphics, L"Идёт поиск…", {1172, 620, 298, 35}, 24, ink, true);
+        text(graphics, L"Ответ появится, когда Дейкстра", {1172, 663, 298, 24}, 13, muted);
+        text(graphics, L"закроет все достижимые места.", {1172, 687, 298, 24}, 13, muted);
+        text(graphics, L"«К результату» — показать сразу.", {1172, 711, 298, 24}, 13, muted);
+        return;
+    }
     const auto& plan = session.plan();
     const bool on_time = plan.meets_deadline(session.deadline());
     const RectF badge(1354, 561, 116, 28);
@@ -475,7 +642,164 @@ void paint_result(Graphics& graphics, const campus::DeliverySession& session)
     }
 }
 
+// Что произошло на последнем показанном шаге
+std::wstring step_text(const campus::DeliverySession& session, const Animation& animation,
+                       const campus::SearchSnapshot& snapshot)
+{
+    const auto& trace = session.trace();
+    if (!session.has_selection())
+        return L"Выберите на карте, откуда и куда везём, — после этого поиск покажется по шагам.";
+    if (trace.size() == 0)
+        return L"Поиск не запускался: ближайший пункт ищется только для корпусов-получателей.";
+    if (animation.shown == 0)
+        return L"Старт: в очереди только " + quoted(trace.start()) + L" со временем 0 мин, до остальных мест — ∞.";
+    if (animation.shown >= trace.size())
+        return session.plan().has_route()
+            ? L"Готово: все достижимые места закрыты. Кратчайший маршрут выделен на карте."
+            : L"Готово: все достижимые места закрыты, а до цели пути нет.";
+
+    const auto& step = trace.step(animation.shown - 1);
+    if (step.kind == campus::SearchStepKind::Settle)
+        return L"Берём " + quoted(step.from) + L" — ближайшее из мест в очереди (" + minutes(step.distance)
+            + L"). Его время окончательное, проверяем проходы из него.";
+
+    // На развёрнутой карте проход идёт в обратную сторону
+    const int from = trace.reversed() ? step.to : step.from;
+    const int to = trace.reversed() ? step.from : step.to;
+    const int index = passage_of(session, step.from, step.to);
+    const int weight = index < 0 ? 0 : session.passages().get(index).weight;
+    const int through = snapshot.distance.get(step.from) + weight;
+    const std::wstring sum = minutes(snapshot.distance.get(step.from)) + L" + " + std::to_wstring(weight)
+        + L" = " + minutes(through);
+    const std::wstring head = L"Проход " + quoted(from) + L" → " + quoted(to) + L": " + sum;
+    if (step.improved)
+        return head + L" — короче, обновляем время " + quoted(step.to) + L".";
+    return head + L" — не короче уже найденных " + minutes(step.distance) + L", оставляем.";
+}
+
+// Места в куче: «Площадь 9, Аллея 10» (по возрастанию ключа)
+std::wstring heap_contents(const campus::SearchSnapshot& snapshot)
+{
+    std::wstring result;
+    DynamicArray<bool> listed(campus::PlaceCount);
+    for (int place = 0; place < campus::PlaceCount; ++place)
+        listed.set(false, place);
+    while (true)
+    {
+        int best = -1;
+        for (int place = 0; place < campus::PlaceCount; ++place)
+        {
+            if (snapshot.in_heap.get(place) && !listed.get(place) &&
+                (best < 0 || snapshot.distance.get(place) < snapshot.distance.get(best)))
+                best = place;
+        }
+        if (best < 0)
+            break;
+        listed.set(true, best);
+        result += (result.empty() ? L"" : L", ") + std::wstring(labels[best]) + L" "
+            + std::to_wstring(snapshot.distance.get(best));
+    }
+    return result.empty() ? L"пусто" : result;
+}
+
+// Чем на этом шаге занята выбранная версия: перебор всех мест или операции с кучей
+std::wstring method_text(const campus::DeliverySession& session, const Animation& animation,
+                         const campus::SearchSnapshot& snapshot)
+{
+    const auto& trace = session.trace();
+    const bool heap = trace.uses_heap();
+    if (animation.shown == 0 || animation.shown >= trace.size())
+        return heap ? L"Куча: " + heap_contents(snapshot) + L"."
+                    : L"Линейная: очереди нет, ближайшее место каждый раз ищется перебором всех мест.";
+
+    const auto& step = trace.step(animation.shown - 1);
+    if (step.kind == campus::SearchStepKind::Settle)
+    {
+        if (heap)
+            return L"Куча: pop_min снял с верха кучи " + quoted(step.from)
+                + L" за O(log n), остальные места не просматривали. В куче: " + heap_contents(snapshot) + L".";
+        return L"Линейная: чтобы выбрать " + quoted(step.from) + L", просмотрели все " + std::to_wstring(step.scanned)
+            + L" мест (а ждали обработки только " + std::to_wstring(snapshot.queued + 1) + L") — O(V).";
+    }
+    if (!step.improved)
+        return heap ? L"Куча не меняется: путь не улучшился. В куче: " + heap_contents(snapshot) + L"."
+                    : L"Линейная: путь не улучшился, ничего не меняем.";
+    if (!heap)
+        return L"Линейная: новое время просто записали в массив — O(1); выбирать ближайшее будем перебором.";
+    const std::wstring action = step.heap == campus::HeapAction::Push
+        ? L"push: положили " + quoted(step.to) + L" в кучу"
+        : L"decrease_key: уменьшили ключ " + quoted(step.to) + L" и подняли его вверх по куче";
+    return L"Куча: " + action + L" — O(log n). В куче: " + heap_contents(snapshot) + L".";
+}
+
+void paint_search(Graphics& graphics, const campus::DeliverySession& session, const Animation& animation,
+                  const campus::SearchSnapshot& snapshot, int hovered, int focused)
+{
+    rounded(graphics, {32, 902, 1460, 132}, 18, paper, border);
+    const auto& trace = session.trace();
+    const std::wstring method = session.method() == DijkstraMethod::Scan ? L"линейная" : L"с кучей";
+    text(graphics, L"Ход алгоритма Дейкстры", {54, 910, 300, 32}, 20, ink, true);
+    text(graphics, L"версия: " + method + L" · шаг " + std::to_wstring(animation.shown) + L" из "
+         + std::to_wstring(trace.size()), {318, 912, 300, 30}, 14, muted, true);
+    if (trace.reversed())
+        text(graphics, L"Ищем ближайший пункт: поиск идёт от получателя по проходам назад.",
+             {560, 912, 510, 30}, 13, muted);
+    text(graphics, step_text(session, animation, snapshot), {54, 942, 1016, 26}, 15, ink, true);
+    if (session.has_selection() && trace.size() > 0)
+    {
+        text(graphics, method_text(session, animation, snapshot), {54, 970, 1016, 24}, 14, settled_ink, true);
+        // Итог, по которому видна разница в работе версий
+        const std::wstring total = trace.uses_heap()
+            ? L"Всего операций с кучей: " + std::to_wstring(snapshot.heap_operations)
+            : L"Всего просмотрено мест при выборе ближайшего: " + std::to_wstring(snapshot.scanned_total);
+        text(graphics, total, {1080, 976, 392, 24}, 13, ink, true);
+    }
+
+    // Легенда показа
+    rounded(graphics, {56, 1008, 18, 14}, 4, settled_tint, settled_ink, 1.5f);
+    text(graphics, L"закрыто (время окончательное)", {80, 1004, 230, 22}, 13, muted);
+    rounded(graphics, {316, 1008, 18, 14}, 4, queue_tint, queue_ink, 1.5f);
+    text(graphics, L"в очереди", {340, 1004, 90, 22}, 13, muted);
+    line(graphics, {438, 1015}, {462, 1015}, improved_edge, 4);
+    text(graphics, L"проход улучшил путь", {468, 1004, 160, 22}, 13, muted);
+    line(graphics, {634, 1015}, {658, 1015}, rejected_edge, 4);
+    text(graphics, L"не улучшил", {664, 1004, 100, 22}, 13, muted);
+    text(graphics, L"∞ — путь ещё не найден", {772, 1004, 200, 22}, 13, muted);
+
+    const bool done = finished(animation, session);
+    button(graphics, controls[StepBack], StepBack, L"◀", false, hovered, focused);
+    button(graphics, controls[PlayPause], PlayPause,
+           animation.playing ? L"Пауза" : done ? L"Заново" : L"Пуск", animation.playing, hovered, focused);
+    button(graphics, controls[StepForward], StepForward, L"▶", false, hovered, focused);
+    button(graphics, controls[ShowResult], ShowResult, L"К результату", done, hovered, focused);
+}
+
 } // Безымянное пространство имён
+
+bool finished(const Animation& animation, const campus::DeliverySession& session)
+{
+    return animation.shown >= session.trace().size();
+}
+
+bool sync(Animation& animation, const campus::DeliverySession& session)
+{
+    if (animation.revision == session.revision())
+        return false;
+    animation.revision = session.revision();
+    animation.shown = 0;
+    animation.playing = session.trace().size() > 0;
+    return true;
+}
+
+void advance(Animation& animation, const campus::DeliverySession& session)
+{
+    if (!animation.playing)
+        return;
+    if (!finished(animation, session))
+        ++animation.shown;
+    if (finished(animation, session))
+        animation.playing = false;
+}
 
 Viewport viewport(int width, int height)
 {
@@ -509,10 +833,34 @@ int hit_test(const campus::DeliverySession& session, PointF point)
     return no_action;
 }
 
-void activate(campus::DeliverySession& session, int action)
+void activate(campus::DeliverySession& session, Animation& animation, int action)
 {
+    const int steps = session.trace().size();
     switch (action)
     {
+        case StepBack:
+            animation.playing = false;
+            animation.shown = animation.shown > 0 ? animation.shown - 1 : 0;
+            break;
+        case PlayPause:
+            if (finished(animation, session))
+            {
+                animation.shown = 0;
+                animation.playing = steps > 0;
+            }
+            else
+            {
+                animation.playing = !animation.playing;
+            }
+            break;
+        case StepForward:
+            animation.playing = false;
+            animation.shown = animation.shown < steps ? animation.shown + 1 : steps;
+            break;
+        case ShowResult:
+            animation.playing = false;
+            animation.shown = steps;
+            break;
         case Shorter: session.change_deadline(-1); break;
         case Longer: session.change_deadline(1); break;
         case Scan: session.choose_method(DijkstraMethod::Scan); break;
@@ -556,9 +904,10 @@ int position_of_action(const campus::DeliverySession& session, int action)
     return no_action;
 }
 
-void paint(Graphics& graphics, const campus::DeliverySession& session, Viewport view,
-           int hovered, int focused)
+void paint(Graphics& graphics, const campus::DeliverySession& session, const Animation& animation,
+           Viewport view, int hovered, int focused)
 {
+    const auto snapshot = campus::replay(session.trace(), animation.shown);
     graphics.Clear(background);
     graphics.SetSmoothingMode(SmoothingModeAntiAlias);
     graphics.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
@@ -566,9 +915,10 @@ void paint(Graphics& graphics, const campus::DeliverySession& session, Viewport 
     graphics.TranslateTransform(view.left, view.top);
     graphics.ScaleTransform(view.scale, view.scale);
     paint_header(graphics);
-    paint_map(graphics, session, hovered, focused);
+    paint_map(graphics, session, animation, snapshot, hovered, focused);
     paint_settings(graphics, session, hovered, focused);
-    paint_result(graphics, session);
+    paint_result(graphics, session, animation);
+    paint_search(graphics, session, animation, snapshot, hovered, focused);
     graphics.Restore(state);
 }
 

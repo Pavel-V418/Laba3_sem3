@@ -1,7 +1,7 @@
 #include <cmath>
 #include <gtest/gtest.h>
 
-#include "ui/benchmark/dijkstra_benchmark.h"
+#include "ui/benchmark/dijkstra_benchmark.hpp"
 
 TEST(DijkstraBenchmark, MeasuresBothMethodsOnTheSameInputs)
 {

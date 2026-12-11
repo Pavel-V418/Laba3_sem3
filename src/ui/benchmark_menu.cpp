@@ -1,4 +1,4 @@
-#include "ui/benchmark_menu.h"
+#include "ui/benchmark_menu.hpp"
 
 #include <fstream>
 #include <iomanip>
@@ -6,8 +6,8 @@
 #include <locale>
 #include <string>
 
-#include "ui/benchmark/dijkstra_benchmark.h"
-#include "ui/console_input.h"
+#include "ui/benchmark/dijkstra_benchmark.hpp"
+#include "ui/console_input.hpp"
 
 namespace {
 

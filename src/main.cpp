@@ -1,4 +1,4 @@
-#include "ui/console_menu.h"
+#include "ui/console_menu.hpp"
 
 int main()
 {

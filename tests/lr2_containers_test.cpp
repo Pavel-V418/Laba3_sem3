@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
-#include "LR2/dynamicArray.h"
-#include "LR2/mutableArraySequence.h"
+#include "LR2/dynamicArray.hpp"
+#include "LR2/mutableArraySequence.hpp"
 
 TEST(Lr2Containers, DynamicArrayKeepsValuesWhenItGrows)
 {

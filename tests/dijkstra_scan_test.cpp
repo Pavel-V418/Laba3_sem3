@@ -1,6 +1,6 @@
 #include <limits>
 #include <gtest/gtest.h>
-#include "algorithms/dijkstra.h"
+#include "algorithms/dijkstra.hpp"
 
 TEST(DijkstraScan, ImprovesAnExistingPathAndRestoresRoute) {
     DirectedGraph<int> graph(4);

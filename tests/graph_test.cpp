@@ -1,8 +1,8 @@
 #include <limits>
 #include <string>
 #include <gtest/gtest.h>
-#include "algorithms/dijkstra.h"
-#include "graph/graph.h"
+#include "algorithms/dijkstra.hpp"
+#include "graph/graph.hpp"
 
 TEST(Graph, DirectedEdgesHaveOneDirectionAndCanHaveZeroWeight) {
     DirectedGraph<int> graph(3);

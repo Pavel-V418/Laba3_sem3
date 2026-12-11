@@ -1,4 +1,4 @@
-#include "campus_view.h"
+#include "campus_view.hpp"
 
 #include <algorithm>
 #include <exception>
@@ -8,8 +8,11 @@ namespace {
 
 using namespace campus_gui;
 
+constexpr UINT_PTR animation_timer = 1;
+
 struct WindowState {
     campus::DeliverySession session;
+    Animation animation;
     int hovered = no_action;
     int focused = no_action;
 };
@@ -36,14 +39,25 @@ void redraw(HWND window)
     InvalidateRect(window, nullptr, FALSE);
 }
 
+// Таймер шагов работает, только пока идёт проигрывание
+void update_timer(HWND window, const WindowState& state)
+{
+    if (state.animation.playing)
+        SetTimer(window, animation_timer, animation_interval_ms, nullptr);
+    else
+        KillTimer(window, animation_timer);
+}
+
 void run_action(HWND window, WindowState& state, int action)
 {
     try {
-        activate(state.session, action);
+        activate(state.session, state.animation, action);
     } catch (const std::exception&) {
         MessageBoxW(window, L"Не удалось пересчитать маршрут. Попробуйте ещё раз.",
                     L"Доставка по кампусу", MB_OK | MB_ICONERROR);
     }
+    sync(state.animation, state.session); // новый план -> показываем поиск с начала
+    update_timer(window, state);
     redraw(window);
 }
 
@@ -71,12 +85,12 @@ void render(HWND window, HDC target, const WindowState& state)
     const auto view = viewport(rect.right, rect.bottom);
     if (buffer.GetLastStatus() != Gdiplus::Ok)
     {
-        paint(surface, state.session, view, state.hovered, focused);
+        paint(surface, state.session, state.animation, view, state.hovered, focused);
         return;
     }
     {
         Gdiplus::Graphics frame(&buffer);
-        paint(frame, state.session, view, state.hovered, focused);
+        paint(frame, state.session, state.animation, view, state.hovered, focused);
     }
     surface.DrawImage(&buffer, 0, 0);
 }
@@ -161,7 +175,17 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
                 return 0;
             }
             break;
+        case WM_TIMER:
+            if (wparam == animation_timer)
+            {
+                advance(state->animation, state->session);
+                update_timer(window, *state);
+                redraw(window);
+                return 0;
+            }
+            break;
         case WM_DESTROY:
+            KillTimer(window, animation_timer);
             PostQuitMessage(0);
             return 0;
     }
@@ -193,6 +217,9 @@ int run_window(HINSTANCE instance, int show)
     if (!window)
         return 1;
 
+    state.session.clear_selection(); // при запуске места не выбраны: поиск начнётся после выбора
+    sync(state.animation, state.session);
+    update_timer(window, state);
     ShowWindow(window, show);
     UpdateWindow(window);
     MSG message{};

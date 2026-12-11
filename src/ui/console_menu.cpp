@@ -1,4 +1,4 @@
-#include "ui/console_menu.h"
+#include "ui/console_menu.hpp"
 
 #include <iomanip>
 #include <iostream>
@@ -6,13 +6,13 @@
 #include <memory>
 #include <type_traits>
 
-#include "algorithms/dijkstra.h"
-#include "algorithms/graph_coloring.h"
-#include "campus/delivery.h"
-#include "ui/generator/graph_generator.h"
-#include "ui/benchmark_menu.h"
-#include "ui/campus_menu.h"
-#include "ui/console_input.h"
+#include "algorithms/dijkstra.hpp"
+#include "algorithms/graph_coloring.hpp"
+#include "campus/delivery.hpp"
+#include "ui/generator/graph_generator.hpp"
+#include "ui/benchmark_menu.hpp"
+#include "ui/campus_menu.hpp"
+#include "ui/console_input.hpp"
 
 namespace {
 

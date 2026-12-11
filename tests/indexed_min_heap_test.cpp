@@ -1,5 +1,5 @@
 #include <gtest/gtest.h>
-#include "algorithms/indexed_min_heap.h"
+#include "algorithms/indexed_min_heap.hpp"
 
 using dijkstra_detail::IndexedMinHeap;
 

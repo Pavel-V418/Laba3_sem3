@@ -12,22 +12,33 @@ target_compile_features(laba3_core INTERFACE cxx_std_17)
 add_executable(Laba3_sem3
     src/main.cpp
     src/ui/benchmark_menu.cpp
-    src/ui/benchmark_menu.h
+    src/ui/benchmark_menu.hpp
     src/ui/campus_menu.cpp
-    src/ui/campus_menu.h
-    src/ui/console_input.h
-    src/ui/console_menu.h
+    src/ui/campus_menu.hpp
+    src/ui/console_input.hpp
+    src/ui/console_input.tpp
+    src/ui/console_menu.hpp
     src/ui/console_menu.cpp
-    src/ui/generator/graph_generator.h
-    src/ui/benchmark/dijkstra_benchmark.h
-    src/ui/benchmark/timer.h
-    src/ui/dictionary/hash_table.h
-    src/ui/dictionary/i_dictionary.h
-    src/ui/dictionary/i_iterator.h
-    src/ui/hash/hash_functions.h
-    src/ui/common/pair.h
-    src/ui/common/exception.h
-    src/ui/common/composite_key.h
+    src/ui/generator/graph_generator.hpp
+    src/ui/generator/graph_generator.tpp
+    src/ui/benchmark/dijkstra_benchmark.hpp
+    src/ui/benchmark/dijkstra_benchmark.tpp
+    src/ui/benchmark/timer.hpp
+    src/ui/benchmark/timer.tpp
+    src/ui/dictionary/hash_table.hpp
+    src/ui/dictionary/hash_table.tpp
+    src/ui/dictionary/i_dictionary.hpp
+    src/ui/dictionary/i_dictionary.tpp
+    src/ui/dictionary/i_iterator.hpp
+    src/ui/dictionary/i_iterator.tpp
+    src/ui/hash/hash_functions.hpp
+    src/ui/hash/hash_functions.tpp
+    src/ui/common/pair.hpp
+    src/ui/common/pair.tpp
+    src/ui/common/exception.hpp
+    src/ui/common/exception.tpp
+    src/ui/common/composite_key.hpp
+    src/ui/common/composite_key.tpp
 )
 target_include_directories(Laba3_sem3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(Laba3_sem3 PRIVATE laba3_core)
@@ -37,7 +48,7 @@ if (WIN32)
     add_executable(Laba3_campus_gui WIN32
         src/gui/campus_window.cpp
         src/gui/campus_view.cpp
-        src/gui/campus_view.h
+        src/gui/campus_view.hpp
     )
     target_compile_definitions(Laba3_campus_gui PRIVATE UNICODE _UNICODE NOMINMAX)
     if (MSVC)
@@ -85,6 +96,7 @@ if (LABA3_BUILD_TESTS)
         tests/graph_generator_test.cpp
         tests/graph_coloring_test.cpp
         tests/dijkstra_benchmark_test.cpp
+        tests/dijkstra_trace_test.cpp
     )
     target_link_libraries(laba3_tests PRIVATE laba3_core GTest::gtest_main)
     # Генератор, бенчмарк и хеш-таблица ЛР2 лежат в src/ui, тесты подключают их оттуда
