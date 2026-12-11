@@ -18,7 +18,7 @@ public:
     bool empty() const { return size_ == 0; }
     bool contains(int vertex) const { return positions_.get(vertex) != -1; } // лежит ли эта вершина в куче
 
-    void push(int vertex, Weight priority) { // зачем эксепшн
+    void push(int vertex, Weight priority) {
         if (contains(vertex))
             throw std::invalid_argument("Vertex is already in the heap");
 
@@ -31,7 +31,7 @@ public:
     void decrease_key(int vertex, Weight priority) { // Изменить приоритет конкретной вершины
         const int index = positions_.get(vertex);
         if (index == -1)
-            throw std::invalid_argument("Vertex is absent from the heap");
+            throw std::invalid_argument("Vertex is absent from the heap"); // не произойдет, так как вызывается только при contains(to) == true
 
         auto& entry = entries_.get(index);
         if (entry.priority < priority)
@@ -78,7 +78,7 @@ private:
         positions_.set(right, a.vertex);
     }
 
-    void sift_up(int index) {
+    void sift_up(int index) { // поднимает элемент к началу (минимуму)
         while (index > 0) { // Пока элемент находится ниже корня, у него есть родитель, с которым можно сравнить его приоритет
             const int parent = (index - 1) / 2;
             if (!precedes(index, parent)) // должен ли текущий элемент извлекаться раньше родителя

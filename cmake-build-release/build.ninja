@@ -53,7 +53,7 @@ build CMakeFiles/Laba3_sem3.dir/src/main.cpp.obj: CXX_COMPILER__Laba3_sem3_unsca
   CONFIG = Release
   DEFINES = -DLABA3_BUILD_CONFIG=\"Release\"
   DEP_FILE = CMakeFiles\Laba3_sem3.dir\src\main.cpp.obj.d
-  FLAGS = -O3 -DNDEBUG -std=c++17
+  FLAGS = -O3 -DNDEBUG -std=c++17 -fdiagnostics-color=always
   INCLUDES = -ID:/Projects_Labs/CLionProjects/Laba3-sem3/src -ID:/Projects_Labs/CLionProjects/Laba3-sem3/include
   OBJECT_DIR = CMakeFiles\Laba3_sem3.dir
   OBJECT_FILE_DIR = CMakeFiles\Laba3_sem3.dir\src
@@ -63,7 +63,7 @@ build CMakeFiles/Laba3_sem3.dir/src/ui/benchmark_menu.cpp.obj: CXX_COMPILER__Lab
   CONFIG = Release
   DEFINES = -DLABA3_BUILD_CONFIG=\"Release\"
   DEP_FILE = CMakeFiles\Laba3_sem3.dir\src\ui\benchmark_menu.cpp.obj.d
-  FLAGS = -O3 -DNDEBUG -std=c++17
+  FLAGS = -O3 -DNDEBUG -std=c++17 -fdiagnostics-color=always
   INCLUDES = -ID:/Projects_Labs/CLionProjects/Laba3-sem3/src -ID:/Projects_Labs/CLionProjects/Laba3-sem3/include
   OBJECT_DIR = CMakeFiles\Laba3_sem3.dir
   OBJECT_FILE_DIR = CMakeFiles\Laba3_sem3.dir\src\ui
@@ -73,7 +73,7 @@ build CMakeFiles/Laba3_sem3.dir/src/ui/campus_menu.cpp.obj: CXX_COMPILER__Laba3_
   CONFIG = Release
   DEFINES = -DLABA3_BUILD_CONFIG=\"Release\"
   DEP_FILE = CMakeFiles\Laba3_sem3.dir\src\ui\campus_menu.cpp.obj.d
-  FLAGS = -O3 -DNDEBUG -std=c++17
+  FLAGS = -O3 -DNDEBUG -std=c++17 -fdiagnostics-color=always
   INCLUDES = -ID:/Projects_Labs/CLionProjects/Laba3-sem3/src -ID:/Projects_Labs/CLionProjects/Laba3-sem3/include
   OBJECT_DIR = CMakeFiles\Laba3_sem3.dir
   OBJECT_FILE_DIR = CMakeFiles\Laba3_sem3.dir\src\ui
@@ -83,7 +83,7 @@ build CMakeFiles/Laba3_sem3.dir/src/ui/console_menu.cpp.obj: CXX_COMPILER__Laba3
   CONFIG = Release
   DEFINES = -DLABA3_BUILD_CONFIG=\"Release\"
   DEP_FILE = CMakeFiles\Laba3_sem3.dir\src\ui\console_menu.cpp.obj.d
-  FLAGS = -O3 -DNDEBUG -std=c++17
+  FLAGS = -O3 -DNDEBUG -std=c++17 -fdiagnostics-color=always
   INCLUDES = -ID:/Projects_Labs/CLionProjects/Laba3-sem3/src -ID:/Projects_Labs/CLionProjects/Laba3-sem3/include
   OBJECT_DIR = CMakeFiles\Laba3_sem3.dir
   OBJECT_FILE_DIR = CMakeFiles\Laba3_sem3.dir\src\ui
@@ -122,7 +122,7 @@ build CMakeFiles/Laba3_campus_gui.dir/src/gui/campus_window.cpp.obj: CXX_COMPILE
   CONFIG = Release
   DEFINES = -DNOMINMAX -DUNICODE -D_UNICODE
   DEP_FILE = CMakeFiles\Laba3_campus_gui.dir\src\gui\campus_window.cpp.obj.d
-  FLAGS = -O3 -DNDEBUG -std=c++17
+  FLAGS = -O3 -DNDEBUG -std=c++17 -fdiagnostics-color=always
   INCLUDES = -ID:/Projects_Labs/CLionProjects/Laba3-sem3/include
   OBJECT_DIR = CMakeFiles\Laba3_campus_gui.dir
   OBJECT_FILE_DIR = CMakeFiles\Laba3_campus_gui.dir\src\gui
@@ -132,7 +132,7 @@ build CMakeFiles/Laba3_campus_gui.dir/src/gui/campus_view.cpp.obj: CXX_COMPILER_
   CONFIG = Release
   DEFINES = -DNOMINMAX -DUNICODE -D_UNICODE
   DEP_FILE = CMakeFiles\Laba3_campus_gui.dir\src\gui\campus_view.cpp.obj.d
-  FLAGS = -O3 -DNDEBUG -std=c++17
+  FLAGS = -O3 -DNDEBUG -std=c++17 -fdiagnostics-color=always
   INCLUDES = -ID:/Projects_Labs/CLionProjects/Laba3-sem3/include
   OBJECT_DIR = CMakeFiles\Laba3_campus_gui.dir
   OBJECT_FILE_DIR = CMakeFiles\Laba3_campus_gui.dir\src\gui

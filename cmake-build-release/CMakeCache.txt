@@ -24,6 +24,9 @@ CMAKE_AR:FILEPATH=C:/Program Files/JetBrains/CLion 2026.3.0.1/bin/mingw/bin/ar.e
 // MinSizeRel ...
 CMAKE_BUILD_TYPE:STRING=Release
 
+//Enable colored diagnostics throughout.
+CMAKE_COLOR_DIAGNOSTICS:BOOL=ON
+
 //CXX compiler
 CMAKE_CXX_COMPILER:STRING=C:/Program Files/JetBrains/CLion 2026.3.0.1/bin/mingw/bin/c++.exe
 
@@ -89,11 +92,8 @@ CMAKE_INSTALL_PREFIX:PATH=C:/Program Files (x86)/Laba3_sem3
 //Path to a program.
 CMAKE_LINKER:FILEPATH=C:/Program Files/JetBrains/CLion 2026.3.0.1/bin/mingw/bin/ld.exe
 
-//Tool that can launch the native build system. The value may be
-// the full path to an executable or just the tool name if it is
-// expected to be in the PATH. The tool selected depends on the
-// CMAKE_GENERATOR used to configure the project:
-CMAKE_MAKE_PROGRAM:UNINITIALIZED=C:/PROGRA~1/JETBRA~1/CLION2~1.1/bin/ninja/win/x64/ninja.exe
+//make program
+CMAKE_MAKE_PROGRAM:FILEPATH=C:/Program Files/JetBrains/CLion 2026.3.0.1/bin/ninja/win/x64/ninja.exe
 
 //Flags used by the linker during the creation of modules during
 // all build types.

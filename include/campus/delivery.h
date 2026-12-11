@@ -37,8 +37,7 @@ inline constexpr Place places[PlaceCount] = {
     {"Sports Hall", PlaceKind::Destination}
 };
 
-inline bool is_destination(int vertex)
-{
+inline bool is_destination(int vertex){
     return vertex >= 0 && vertex < PlaceCount && places[vertex].kind == PlaceKind::Destination;
 }
 
@@ -79,8 +78,7 @@ public:
 
         int best_dispatch = -1;
         int best_minutes = 0;
-        for (int vertex = 0; vertex < PlaceCount; ++vertex)
-        {
+        for (int vertex = 0; vertex < PlaceCount; ++vertex){
             if (places[vertex].kind != PlaceKind::Dispatch)
                 continue;
 
@@ -107,8 +105,7 @@ public:
     }
 
     // Маршрут между двумя любыми местами: обычный запуск Дейкстры от начала маршрута.
-    DeliveryPlan plan_route(int from, int to, DijkstraMethod method) const
-    {
+    DeliveryPlan plan_route(int from, int to, DijkstraMethod method) const{
         if (from < 0 || from >= PlaceCount || to < 0 || to >= PlaceCount)
             return {DeliveryStatus::InvalidDestination};
 
